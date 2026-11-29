@@ -930,7 +930,7 @@ func runHandlers(chunk ChatResponse, handlers ...StreamHandler) error {
 			errs = errors.Join(errs, Errorf("handler %d/%d: %w", i+1, len(handlers), err))
 		}
 	}
-	return nil
+	return errs
 }
 
 // Read a stream, collecting for StreamHandlers, stopping immediately at first error.
