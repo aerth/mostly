@@ -41,8 +41,7 @@ type E struct {
 	Tools   []json.Marshaler  // Bring your own tools (optional)
 	Options *Options          // Options (optional) added to each NewRequest
 
-	Writer       io.Writer // deprecated: use a StreamHandler. used in [E.Get] as StreamWriter if no StreamWriter
-	StreamWriter W1        `json:"-" gorm:"-"` // deprecated: use a StreamHandler. used as only handler **IF no handlers given**
+	StreamWriter W1 `json:"-" gorm:"-"` // deprecated: use a StreamHandler. used as only handler **IF no handlers given**
 
 	PreRequest func(request *ChatRequest) error `json:"-"` // PreRequest modifier hook
 
@@ -69,9 +68,9 @@ type (
 	W  interface{ New() StreamHandler }
 	W1 struct {
 		// Writer if non-nil will be automatically added as a stream handler to [[E.Get]] and [[E.Stream]]
-		Writer    io.Writer `json:"-"`
-		ThinkPre  string    // optional, default used in [NewEndpoint]
-		ThinkPost string    // optional, default used in [NewEndpoint]
+		Writer, ThinkWriter io.Writer `json:"-"`
+		ThinkPre            string    // optional, default used in [NewEndpoint]
+		ThinkPost           string    // optional, default used in [NewEndpoint]
 	}
 )
 
@@ -82,7 +81,7 @@ func (w W1) New() StreamHandler {
 	if w.Writer == nil || w.Writer == io.Discard {
 		return Noop
 	}
-	return NewHandlerOut(w.Writer, w.ThinkPre, w.ThinkPost)
+	return NewHandlerOut(w.Writer, w.ThinkWriter, w.ThinkPre, w.ThinkPost)
 }
 
 type (
@@ -183,7 +182,6 @@ func NewEndpoint(options *Options, tools []json.Marshaler) E {
 		Headers:      hdr,
 		Handlers:     nil,
 		ThreadID:     DefaultThread,
-		Writer:       DefaultWriter,
 		From:         DefaultFrom,
 	}
 }
@@ -549,21 +547,21 @@ func bytesEqual[T ~[]byte](a, b T) bool {
 
 // StderrHandler plain 🍔
 func StderrHandler(cr ChatResponse) error {
-	return NewHandlerOut(os.Stderr, DefaultThinkPre, DefaultThinkPost).HandleChat(cr)
+	return NewHandlerOut(os.Stderr, os.Stderr, DefaultThinkPre, DefaultThinkPost).HandleChat(cr)
 }
 
 // StdoutHandler plain 🍔
 func StdoutHandler(cr ChatResponse) error {
-	return NewHandlerOut(os.Stdout, DefaultThinkPre, DefaultThinkPost).HandleChat(cr)
+	return NewHandlerOut(os.Stdout, os.Stderr, DefaultThinkPre, DefaultThinkPost).HandleChat(cr)
 }
 
 // NewHandlerOut plain 🍔
-func NewHandlerOut(w io.Writer, thinkpre string, thinkpost string) StreamHandler {
+func NewHandlerOut(w, tw io.Writer, thinkpre string, thinkpost string) StreamHandler {
 	if w == nil || w == io.Discard {
 		return func(cr ChatResponse) error { return nil }
 	}
 	reasoning := false
-	hidethink := HideThink
+	hidethink := HideThink || tw == nil
 	hidetools := HideToolCalls
 	hidestats := false
 	wrote := false
@@ -577,17 +575,17 @@ func NewHandlerOut(w io.Writer, thinkpre string, thinkpost string) StreamHandler
 		if think != "" && !hidethink {
 			if !reasoning {
 				reasoning = true
-				_, _ = fmt.Fprint(w, thinkpre)
-				fflush(w)
+				_, _ = fmt.Fprint(tw, thinkpre)
+				fflush(tw)
 			}
-			_, _ = fmt.Fprint(w, think)
-			fflush(w)
+			_, _ = fmt.Fprint(tw, think)
+			fflush(tw)
 			wrote = true
 		}
 		if content != "" {
 			if reasoning {
 				reasoning = false
-				_, _ = fmt.Fprint(w, thinkpost)
+				_, _ = fmt.Fprint(tw, thinkpost)
 				fflush(w)
 			}
 			_, _ = fmt.Fprint(w, content)
@@ -599,7 +597,7 @@ func NewHandlerOut(w io.Writer, thinkpre string, thinkpost string) StreamHandler
 		}
 		if done {
 			if reasoning { // rare but, could be 'cancelled' or other done with no content TODO: check done reason
-				_, _ = fmt.Fprint(w, thinkpost)
+				_, _ = fmt.Fprint(tw, thinkpost)
 			}
 			if len(calls) != 0 && ToolWriter != nil {
 				for i := range calls {
@@ -694,9 +692,6 @@ func (e E) NewRequest(messages []Message, think any) *ChatRequest {
 func (e E) Do(ctx context.Context, creq ChatRequest, handlers []StreamHandler) error {
 	if len(handlers) == 0 && e.StreamWriter.Writer != nil {
 		handlers = []StreamHandler{e.StreamWriter.New()}
-	}
-	if len(handlers) == 0 && e.Writer != nil {
-		handlers = []StreamHandler{W1{Writer: e.Writer, ThinkPre: DefaultThinkPre, ThinkPost: DefaultThinkPost}.New()}
 	}
 	if len(handlers) == 0 {
 		return Errorf("no stream handlers were given")

@@ -86,8 +86,6 @@ func (e E) Get(ctx context.Context, messages []Message, think any) (ChatResponse
 	var handlers []StreamHandler
 	if e.StreamWriter.Writer != nil {
 		handlers = []StreamHandler{e.StreamWriter.New()}
-	} else if e.Writer != nil {
-		handlers = []StreamHandler{W1{e.Writer, DefaultThinkPre, DefaultThinkPost}.New()}
 	} else {
 		handlers = []StreamHandler{} // no printing
 	}

@@ -53,7 +53,7 @@ func TestGenerateGetThink(t *testing.T) {
 	for _, thinkVal := range []any{false, "high", false} {
 		t.Run(fmt.Sprintf("GenerateGet(think=%v)", thinkVal), func(t *testing.T) {
 			client := mllm.Default()
-			client.Writer = os.Stderr
+			client.StreamWriter.Writer = os.Stderr
 			t1 := time.Now()
 			got, err := client.
 				WithTools(nil).Get(ctx, testMessageConvo1(), thinkVal)
@@ -72,7 +72,7 @@ func TestStream(t *testing.T) {
 	ctx := t.Context()
 
 	e := mllm.Default()
-	e.Writer = os.Stderr
+	e.StreamWriter.Writer = os.Stderr
 	err := e.Stream(ctx, testMessageConvo1(), false)
 	if err != nil {
 		t.Fatal("plain stream failed", err)
@@ -84,7 +84,7 @@ func TestGetWithDefaultStreamHandler(t *testing.T) {
 
 	// Default() will have this writer as a stream handler
 	client := mllm.Default()
-	client.Writer = io.MultiWriter(&buf, os.Stderr) // stream generated output to stderr
+	client.StreamWriter.Writer = io.MultiWriter(&buf, os.Stderr) // stream generated output to stderr
 	//mllm.HideThink = true
 	ctx := t.Context()
 	println("starting:")

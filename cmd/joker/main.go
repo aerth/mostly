@@ -35,7 +35,7 @@ func main() {
 	flag.StringVar(&model, "m", model, "model")
 	flag.StringVar(&historyfile, "history", historyfile, "history file so jokes do not repeat (jsonl)")
 	flag.Parse()
-	streamer := mllm.NewHandlerOut(os.Stdout, mllm.DefaultThinkPre, mllm.DefaultThinkPost)
+	streamer := mllm.NewHandlerOut(os.Stdout, os.Stderr, mllm.DefaultThinkPre, mllm.DefaultThinkPost)
 	client := mllm.E{
 		Host:  *apiurl,
 		Model: model,

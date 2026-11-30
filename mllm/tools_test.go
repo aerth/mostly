@@ -65,7 +65,7 @@ func TestTool1(t *testing.T) {
 	// model should be able to call a tool, consumer should be able to parse arguments
 	t.Run("echo", func(t *testing.T) {
 		client := mllm.Default()
-		client.Writer = os.Stderr
+		client.StreamWriter.Writer = os.Stderr
 		ctx := t.Context()
 		client.Tools = []json.Marshaler{echoTool}
 		think := false
@@ -107,8 +107,7 @@ func TestTool1(t *testing.T) {
 			//		slog.Info("testing cat", "with_func", realtool.Exec != nil)
 			ctx := t.Context()
 			client := mllm.Default()
-			client.StreamWriter.Writer = nil
-			client.Writer = os.Stderr
+			client.StreamWriter.Writer = os.Stderr
 			client.Options = &mllm.Options{
 				Temperature: new(1.0),
 			}
@@ -190,8 +189,7 @@ func TestToolBasic(t *testing.T) {
 		t.Fatalf("tool name failed")
 	}
 	client := mllm.Default()
-	client.Writer = os.Stderr
-	client.StreamWriter.Writer = nil
+	client.StreamWriter.Writer = os.Stderr
 	client.Tools = []json.Marshaler{realtool}
 	convo := mllm.Messages{
 		{Role: "user", Content: "use the tool to read foo.txt, tell me the value it contains, no markdown"},
