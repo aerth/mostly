@@ -3,7 +3,6 @@ package mllm
 import (
 	"crypto/sha256"
 	"flag"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -15,6 +14,8 @@ import (
 )
 
 /* PER-APPLICATION CONFIG */
+
+// TODO: decrease this!
 
 // ThreadHasher for easy thread UUID by "name"
 //
@@ -52,13 +53,14 @@ var (
 	DefaultHost       string
 	DefaultHTTPClient *http.Client
 	ForcePath         = false
+	ThinkNewline      = false
 )
 
 // ToolWriter for call log
 var ToolWriter = toolWriter
 
 // DefaultWriter added to all new endpoints
-var DefaultWriter io.Writer = os.Stderr
+// var DefaultWriter io.Writer = os.Stderr
 
 // DefaultFrom name (bot name used in ToChatMessage, ToThreadMessage, MultiChat, MultiChat2)
 var DefaultFrom string
@@ -136,7 +138,6 @@ func logFlags() {
 		sl := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
 			Level: slog.LevelDebug,
 		}))
-		DefaultWriter = os.Stderr
 		Slog = func() *slog.Logger {
 			return sl
 		}
@@ -152,7 +153,6 @@ func logFlags() {
 		sl := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
 			Level: slog.LevelWarn,
 		}))
-		DefaultWriter = io.Discard
 		Slog = func() *slog.Logger {
 			return sl
 		}

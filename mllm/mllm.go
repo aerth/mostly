@@ -67,7 +67,7 @@ func _() {
 type (
 	W  interface{ New() StreamHandler }
 	W1 struct {
-		// Writer if non-nil will be automatically added as a stream handler to [[E.Get]] and [[E.Stream]]
+		// Writer if non-nil will be automatically added as a stream handler to [[E.Get]]. and if none others, [[E.Stream]]
 		Writer, ThinkWriter io.Writer `json:"-"`
 		ThinkPre            string    // optional, default used in [NewEndpoint]
 		ThinkPost           string    // optional, default used in [NewEndpoint]
@@ -170,9 +170,9 @@ func NewEndpoint(options *Options, tools []json.Marshaler) E {
 		}
 	}
 	var w1 W1
-	if DefaultWriter != nil {
-		w1 = W1{Writer: DefaultWriter, ThinkPre: DefaultThinkPre, ThinkPost: DefaultThinkPost}
-	}
+	//if DefaultWriter != nil { // TODO: default streamwriter
+	//	w1 = W1{Writer: DefaultWriter, ThinkPre: DefaultThinkPre, ThinkPost: DefaultThinkPost}
+	//}
 	return E{
 		Host: hostURL, Model: model,
 		Client:       DefaultHTTPClient,
@@ -494,7 +494,9 @@ func (m Messages) OnlyRole(role string) Messages {
 	})
 }
 
-// Add fields of c2 to c for gathering streamed chunks
+// Add fields of m2 with m for gathering streamed chunks
+//
+// NOTE: this does not modify m, use `*m = m.Add(m2)`
 //
 // Used in [ChatResponse.Handler]
 func (m Message) Add(m2 Message) Message {
@@ -552,16 +554,21 @@ func StderrHandler(cr ChatResponse) error {
 
 // StdoutHandler plain 🍔
 func StdoutHandler(cr ChatResponse) error {
-	return NewHandlerOut(os.Stdout, os.Stderr, DefaultThinkPre, DefaultThinkPost).HandleChat(cr)
+	return NewHandlerOut(os.Stdout, os.Stdout, DefaultThinkPre, DefaultThinkPost).HandleChat(cr)
 }
 
 // NewHandlerOut plain 🍔
+// is a stateful closure **for a single message**
 func NewHandlerOut(w, tw io.Writer, thinkpre string, thinkpost string) StreamHandler {
 	if w == nil || w == io.Discard {
 		return func(cr ChatResponse) error { return nil }
 	}
 	reasoning := false
-	hidethink := HideThink || tw == nil
+	hidethink := HideThink
+	if !hidethink && tw == nil {
+		slog.Warn("had to copy tw from w")
+		tw = w // TODO: make hidethink true if no ThinkWriter
+	}
 	hidetools := HideToolCalls
 	hidestats := false
 	wrote := false

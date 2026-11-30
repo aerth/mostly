@@ -83,7 +83,7 @@ TUI/GUI applications may use `StreamBG` with custom StreamHandler to stream the 
  }}
 
  // ChatResponse itself has a Handler method that is a StreamHandler func
- var chatResp mllm.ChatResponse
+ var chatResp = new(mllm.ChatResponse)
  var handlers []StreamHandler // stream handlers are called each frame/delta
  handlers = []StreamHandler{
    mllm.NewHandlerOut(os.Stderr, "THINKING:\n", "\nFINISHED THINKING\n"),
