@@ -79,15 +79,15 @@ func (e E) Get(ctx context.Context, messages []Message, think any) (ChatResponse
 		return ChatResponse{}, Errorf("validate: %w", e)
 	}
 
-	// Get collects it's own ChatResponse. If you use StreamHandler you do not need Get (use Stream directly).
+	// Get collects it's own ChatResponse.
+	// If you use StreamHandler(s) you do not need [E.Get] (use [E.Stream] directly).
 	var chatResp ChatResponse
-
 	// add an output for printing the stream to terminal (stderr, stdout, a file, etc...)
 	var handlers []StreamHandler
-	if e.StreamWriter.Writer != nil {
+	if len(e.Handlers) == 0 && e.StreamWriter.Writer != nil {
 		handlers = []StreamHandler{e.StreamWriter.New()}
 	} else {
-		handlers = []StreamHandler{} // no printing
+		handlers = []StreamHandler{} // no writer, uses printing
 	}
 	handlers = append(handlers, chatResp.Handler)
 	if len(e.Handlers) != 0 {
