@@ -1,4 +1,5 @@
-all: tests cmds
+build: tests cmds
+all: lint tests cmds
 tests: *.go */*.go */*/*.go
 	go test -c -o ./bin/ -trimpath -ldflags '-w -s' ./...
 cmds: *.go */*.go */*/*.go
