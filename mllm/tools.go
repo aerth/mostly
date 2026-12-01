@@ -255,6 +255,9 @@ func (f Function[T]) ToJSON() json.RawMessage {
 }
 
 func (f Function[T]) ArgsToMap() map[string]any {
+	if args, ok := any(f.Arguments).(map[string]any); ok {
+		return args // return existing args directly
+	}
 	b, err := json.Marshal(f.Arguments)
 	if err != nil {
 		panic(err.Error())
