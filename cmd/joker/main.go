@@ -4,12 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"io"
 	"log"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/aerth/mostly/mllm"
@@ -17,33 +16,47 @@ import (
 
 func main() {
 	log.SetFlags(0)
-	apiurl, _ := url.Parse("https://ollama.home.arpa/v1/chat/completions")
-	model := "gemma4:26b"
 	historyfile := "history.tmp"
+	think := "none"
 	mllm.DefaultOptions.Temperature = new(1.3)
-	flag.StringVar(&apiurl.Host, "host", apiurl.Host, "host (not url)")
-	flag.BoolFunc("http", "disable https", func(s string) error {
-		if s == "" {
-			s = "true"
-		}
-		b, _ := strconv.ParseBool(s)
-		if b {
-			apiurl.Scheme = "http://"
-		}
-		return nil
-	})
-	flag.StringVar(&model, "m", model, "model")
+	flag.StringVar(&think, "think", think, "think")
 	flag.StringVar(&historyfile, "history", historyfile, "history file so jokes do not repeat (jsonl)")
+	mllm.Flags()
 	flag.Parse()
-	streamer := mllm.NewHandlerOut(os.Stdout, os.Stderr, mllm.DefaultThinkPre, mllm.DefaultThinkPost)
-	client := mllm.E{
-		Host:  *apiurl,
-		Model: model,
-		//	Writer: os.Stdout,
-		Options:  &mllm.DefaultOptions, // to simplify flags above
-		Client:   http.DefaultClient,
-		Handlers: []mllm.StreamHandler{streamer.HandleChat},
+
+	if os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "" {
+		g := "\x1b[90m"
+		r := "\x1b[0"
+		mllm.DefaultThinkPre = g
+		mllm.DefaultThinkPost = r
 	}
+
+	thinker := io.Writer(os.Stderr)
+	f := os.NewFile(3, "third")
+	if f != nil {
+		_, err := f.Stat()
+		if err == nil {
+			thinker = f
+		} else {
+			_ = f.Close()
+		}
+	}
+	streamer := mllm.NewHandlerOut(os.Stdout,
+		thinker, io.Discard,
+		os.Stderr, mllm.DefaultThinkPre, mllm.DefaultThinkPost)
+	client := mllm.Default()
+	client = mllm.E{
+		Host:         client.Host,    // LLM_HOST
+		Model:        client.Model,   // LLM_MODEL
+		Headers:      client.Headers, // LLM_API_KEY
+		Options:      client.Options, // to simplify flags above
+		StreamWriter: client.StreamWriter,
+		Client:       http.DefaultClient,
+		Handlers:     []mllm.StreamHandler{streamer.HandleChat},
+	}
+	println("host", client.Host.String())
+	println("model", client.Model)
+	println("think", think)
 	system := "You are a joke creator. No markdown, No other output."
 	prompt := "Tell funny short story"
 
@@ -54,12 +67,17 @@ func main() {
 			prompt += "\nDo not repeat previous jokes: " + string(history)
 		}
 	}
-	out, err := client.Generate(
+	var resp mllm.ChatResponse
+	err := client.Stream(
 		context.TODO(),
-		system, prompt, false)
+		mllm.Messages{
+			{Role: "system", Content: system},
+			{Role: "user", Content: prompt},
+		}, think, resp.Handler, streamer)
 	if err != nil {
-		log.Fatalln(err)
+		log.Fatalf("Stream: %+v", err)
 	}
+	out := resp.Message
 	if strings.Contains(out.Content, "Wait, ") ||
 		strings.Contains(out.Content, "Actually, ") ||
 		strings.Contains(out.Content, "STOP") {
