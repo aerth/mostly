@@ -38,10 +38,10 @@ type E struct {
 
 	Client  *http.Client      `json:"-"` // custom http client (optional)
 	Headers map[string]string `json:"-"` // custom headers (optional)
-	Tools   []json.Marshaler  // Bring your own tools (optional)
+	Tools   []json.Marshaler  // The tool specs to send to LLM API. Bring your own tools (optional)
 	Options *Options          // Options (optional) added to each NewRequest
 
-	StreamWriter W1 `json:"-" gorm:"-"` // deprecated: use a StreamHandler. used as only handler **IF no handlers given**
+	StreamWriter W1 `json:"-" gorm:"-"` // derpecated: use a StreamHandler
 
 	PreRequest func(request *ChatRequest) error `json:"-"` // PreRequest modifier hook
 

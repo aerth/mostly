@@ -57,12 +57,12 @@ var (
 )
 
 // ToolWriter for call log
+//
+// default is json (`{"mllm_tool_call": {...}}`) with a newline suffix
 var ToolWriter = toolWriter
 
-// DefaultWriter added to all new endpoints
-// var DefaultWriter io.Writer = os.Stderr
-
-// DefaultFrom name (bot name used in ToChatMessage, ToThreadMessage, MultiChat, MultiChat2)
+// DefaultFrom for ChatMessage
+// (bot name used in MultiChat, MultiChat2)
 var DefaultFrom string
 
 // Default creates a new reusable LLM endpoint from env using [NewEndpoint] with no tools no options.

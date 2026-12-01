@@ -353,6 +353,9 @@ func (c *Call[T]) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// ReplyTool wraps a tool output (usually string) as a proper Message.
+//
+// see [ReplyTool]
 func (c Call[T]) ReplyTool(val any) Message {
 	return ReplyTool(c, val)
 }
@@ -371,6 +374,10 @@ func ReplyToolOrError[T any](call Call[T], val any, err error) Message {
 	return ReplyTool(call, val)
 }
 
+// ReplyTool wraps a tool output (usually string) as a proper Message.
+//
+// The val is converted to a string, and tool Name and ID is corrected.
+// (Without using this function, the LLM might not "see" the tool output Message.)
 func ReplyTool[T any](call Call[T], val any) Message {
 	toolname := call.Function.Name
 	callID := call.ID
