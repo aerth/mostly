@@ -53,13 +53,15 @@ var (
 	DefaultHost       string
 	DefaultHTTPClient *http.Client
 	ForcePath         = false
-	ThinkNewline      = false
+	ThinkNewline      = true // should stay false if [DefaultThinkPost] has new line
 )
 
-// ToolWriter for call log
+// ToolCallFormatter formats a tool call for call log
 //
 // default is json (`{"mllm_tool_call": {...}}`) with a newline suffix
-var ToolWriter = toolWriter
+var (
+	ToolCallFormatter = toolWriter
+)
 
 // DefaultFrom for ChatMessage
 // (bot name used in MultiChat, MultiChat2)
