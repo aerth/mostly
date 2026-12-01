@@ -8,3 +8,5 @@ clean:
 	rm -rf bin
 lint:
 	golangci-lint run
+test:
+	go test -v -failfast -parallel 10 -race -timeout 2m -short ./...
