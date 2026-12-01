@@ -26,7 +26,7 @@ func main() {
 
 	if os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "" {
 		g := "\x1b[90m"
-		r := "\x1b[0"
+		r := "\x1b[0m"
 		mllm.DefaultThinkPre = g
 		mllm.DefaultThinkPost = r
 	}
