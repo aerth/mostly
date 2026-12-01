@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"runtime/debug"
 )
@@ -99,10 +100,16 @@ func CtxClient(ctx context.Context) (E, bool) {
 func (t Tools) Run(ctx context.Context, name string, args any) (output any, err error) {
 	tool := t.ByName(name)
 	if tool.Exec == nil { // a non-exec tool should not be handled by Run
-		return nil, fmt.Errorf("tool %q not found", name)
+		return nil, Errorf("tool %q %w", name, ErrToolNotFound)
 	}
-	return tool.Run(ctx, args)
+	out, err := tool.Run(ctx, args)
+	if err != nil {
+		return out, Errorf("%w", err)
+	}
+	return out, nil
 }
+
+var ErrToolNotFound = errors.New("not found")
 
 // Run should be wrapped in a [ReplyTool] or [ReplyToolOrError]
 func (t Tool) Run(ctx context.Context, args any) (output any, err error) {
