@@ -601,7 +601,8 @@ func NewHandlerOut(w, tw, to, uo io.Writer, thinkpre string, thinkpost string) S
 			}
 			_, _ = fmt.Fprint(w, content)
 			fflush(w)
-			wroteC = true
+			wroteC = done && !strings.HasSuffix(content, "\n")
+
 		}
 		if !hidetools && len(cr.Message.ToolCalls) != 0 {
 			calls = append(calls, cr.Message.ToolCalls...)
