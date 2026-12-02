@@ -551,6 +551,8 @@ func StdoutHandler(cr ChatResponse) error {
 	return NewHandlerOut(os.Stdout, os.Stdout, os.Stdout, os.Stdout, DefaultThinkPre, DefaultThinkPost).HandleChat(cr)
 }
 
+var Print = NewHandlerOut(os.Stdout, os.Stderr, os.Stderr, os.Stderr, DefaultThinkPre, DefaultThinkPost).HandleChat
+
 // NewHandlerOut plain 🍔
 // is a stateful closure for printing **a single assistant message**
 //
