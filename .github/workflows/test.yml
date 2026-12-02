@@ -20,4 +20,4 @@ jobs:
         with:
           go-version: stable
       - name: run tests
-        run: go test -v ./...
+        run: make test
