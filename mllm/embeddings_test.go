@@ -23,14 +23,18 @@ func compareFloat[T ~float32 | ~float64](x, y T) bool {
 
 func TestEmbed(t *testing.T) {
 	testEmbedClient = mllm.Default()
+	if testEmbedClient.Host.Host == "" {
+		t.Skip("skip embed test, missing env")
+	}
 	t.Run("normal", testEmbed1)
 	t.Run("nomic-query", testEmbedNomicQuery)
 	t.Run("nomic-document", testEmbedNomicDocument)
 }
 
 func testEmbed1(t *testing.T) {
+	println("testing", t.Name())
 	ctx := t.Context()
-	x, err := mllm.Default().Embed(ctx, mllm.NewEmbed("testing test tester"))
+	x, err := testEmbedClient.Embed(ctx, mllm.NewEmbed("testing test tester"))
 	if err != nil {
 		// same model as ollama
 		println("To get the nomic embedding model as used for this test:")
@@ -61,7 +65,7 @@ func testEmbed1(t *testing.T) {
 
 func testEmbedNomicQuery(t *testing.T) {
 	ctx := t.Context()
-	x, err := mllm.Default().Embed(ctx, mllm.NewNomicQuery("testing test tester"))
+	x, err := testEmbedClient.Embed(ctx, mllm.NewNomicQuery("testing test tester"))
 	if err != nil {
 		//	println(string(err.(mllm.ErrorWithResponse).Body()))
 		t.Fatal(err)
@@ -90,7 +94,7 @@ func testEmbedNomicQuery(t *testing.T) {
 
 func testEmbedNomicDocument(t *testing.T) {
 	ctx := t.Context()
-	x, err := mllm.Default().Embed(ctx, mllm.NewNomicDocument("testing test tester"))
+	x, err := testEmbedClient.Embed(ctx, mllm.NewNomicDocument("testing test tester"))
 	if err != nil {
 		t.Fatal(err)
 	}
