@@ -97,26 +97,25 @@ func TestGetWithDefaultStreamHandler(t *testing.T) {
 
 	// Default() will have this writer as a stream handler
 	client := mllm.Default()
-	client.StreamWriter.Writer = io.MultiWriter(&buf, os.Stderr) // stream generated output to stderr
-	client.StreamWriter.ThinkWriter = io.Discard
+	client.StreamWriter.Writer = io.MultiWriter(&buf, os.Stderr) // stream the generated output to stderr
+	client.StreamWriter.ThinkWriter = client.StreamWriter.Writer
 	//mllm.HideThink = true
 	ctx := t.Context()
-	println("starting:")
+	println("starting:") // will stream text
 	got, err := client.Get(ctx, testMessageConvo1(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	println("finished:", "\n"+got.Message.Content)
-	println(got.SummaryString())
+	println("---")
+	println("finished:", "\n"+got.Message.Content) // already was streamed
+	println("---")
+	//println(got.SummaryString())
 	if buf.Len() == 0 {
 		slog.Warn("got no output", "got", got)
 		return
 	}
-	if got.Message.Content == buf.String() { // stderr has newline after resp.Done
-		t.Fatalf("formatter did not add newline")
-	}
-	if got.Message.Content+"\n" != buf.String() { // stderr has newline after resp.Done
-		t.Fatalf("wanted stderr to show same as Get, got: %q want %q", buf.String(), got.Message.Content+"\n")
+	if got.Message.Content != buf.String() { // stderr has newline after resp.Done
+		t.Fatalf("wanted stderr to show same as Get, \ngot : %q\n want %q", buf.String(), got.Message.Content)
 	}
 }
 

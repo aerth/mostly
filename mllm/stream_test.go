@@ -21,7 +21,7 @@ func TestStream4(t *testing.T) {
 	ai.Options.StreamOptions = map[string]any{"include_usage": true}
 	ctx := t.Context()
 	got, err := ai.Get(ctx, mllm.Messages{
-		{Role: "user", Content: "In one sentence quickly, describe software that does not suck"},
+		{Role: "user", Content: testQuickPrompt},
 	}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -88,9 +88,23 @@ func TestStreamUsageAfterDone(t *testing.T) {
 	}
 	ctx := t.Context()
 	err := ai.Stream(ctx, mllm.Messages{
-		{Role: "user", Content: "In one sentence quickly, describe software that does not suck"},
+		{Role: "user", Content: testQuickPrompt},
 	}, false, handler)
 	if err != nil {
 		t.Fatal(err)
 	}
 }
+
+func TestStream6(t *testing.T) {
+	ai := mllm.Default()
+	ctx := t.Context()
+	handler := mllm.Print
+	err := ai.Stream(ctx, mllm.Messages{
+		{Role: "user", Content: testQuickPrompt},
+	}, false, handler)
+	if err != nil {
+		println(err.Error())
+	}
+}
+
+const testQuickPrompt = "Say hello in a few different languages"
