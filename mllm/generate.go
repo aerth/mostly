@@ -15,11 +15,11 @@ func (e E) Stream(ctx context.Context, messages []Message, think any, handlers .
 	if e := e.ValidateConfig(think); e != nil {
 		return Errorf("%w", e)
 	}
-	creq := e.NewRequest(messages, think)
+	creq := e.NewRequest(messages, think) // uses 'think'
 	if creq == nil {
 		return Errorf("could not create request")
 	}
-	if think == nil && creq.Think != nil {
+	if think == nil && creq.Think != nil { // creq think should be same nilness
 		return fmt.Errorf("error")
 	}
 	if e.PreRequest != nil {
@@ -27,7 +27,16 @@ func (e E) Stream(ctx context.Context, messages []Message, think any, handlers .
 			return Errorf("%w", err)
 		}
 	}
-	if err := e.Do(ctx, *creq, handlers); err != nil {
+	if e.PostRequest != nil {
+		if err := e.PostRequest(creq); err != nil {
+			return Errorf("%w", err)
+		}
+	}
+	return Stream(ctx, *creq, e.Do, handlers...)
+}
+
+func Stream(ctx context.Context, creq ChatRequest, eDo func(ctx context.Context, creq ChatRequest, handlers []StreamHandler) error, handlers ...StreamHandler) error {
+	if err := eDo(ctx, creq, handlers); err != nil {
 		return Errorf("%w", err)
 	}
 	return nil
@@ -42,8 +51,7 @@ func (e E) Stream(ctx context.Context, messages []Message, think any, handlers .
 func (e E) MultiChat(ctx context.Context, messages ChatMessages, think any) (ChatMessage, error) {
 	x, err := e.Get(ctx, messages.ToMessages(), think)
 	cm := *x.Message.ToThreadMessage(e.From, e.ThreadID)
-	cm.Usage = x.Usage
-	cm.Timings = x.Timings
+	cm.Stats = x.Stats
 	return cm, err
 }
 
@@ -56,8 +64,7 @@ func (e E) MultiChat(ctx context.Context, messages ChatMessages, think any) (Cha
 func (e E) MultiChat2(ctx context.Context, messages Messages, think any) (ChatMessage, error) {
 	x, err := e.Get(ctx, messages, think)
 	cm := *x.Message.ToThreadMessage(e.From, e.ThreadID)
-	cm.Usage = x.Usage
-	cm.Timings = x.Timings
+	cm.Stats = x.Stats
 	return cm, err
 }
 
@@ -118,6 +125,8 @@ func (e E) Generate(ctx context.Context, sys string, usr string, think any) (Mes
 }
 
 // StreamBG uses [E.Stream], closing ch after streaming is finished, sending non-nil error to the channel
+//
+// *does not add handlers*
 func (e E) StreamBG(ctx context.Context, messages []Message, think any, handlers ...StreamHandler) chan error {
 	ch := make(chan error)
 	go func() {

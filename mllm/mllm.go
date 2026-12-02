@@ -19,7 +19,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/aerth/mostly/ncode"
 	"github.com/aerth/mostly/stackerr"
 )
 
@@ -28,27 +27,25 @@ type Client = E
 // E (Endpoint) holds information for future requests
 //
 // Writer for streaming output with ThinkPre and ThinkPost.
+//
+// See [E.Stream]
 type E struct {
 	// minimally
-
 	Host  url.URL // the LLM API (required)
 	Model string  // the model name (required)
 
 	// optional
 
-	Client  *http.Client      `json:"-"` // custom http client (optional)
-	Headers map[string]string `json:"-"` // custom headers (optional)
-	Tools   []json.Marshaler  // The tool specs to send to LLM API. Bring your own tools (optional)
-	Options *Options          // Options (optional) added to each NewRequest
-
-	StreamWriter W1 `json:"-" gorm:"-"` // derpecated: use a StreamHandler
-
-	PreRequest func(request *ChatRequest) error `json:"-"` // PreRequest modifier hook
-
-	Handlers []StreamHandler `json:"-"` // Handlers **added** to all requests
-
-	From     string    // From used for [E.MultiChat], [E.MultiChat2] for multi-participants
-	ThreadID uuid.UUID // ThreadID used for [E.MultiChat], [E.MultiChat2] for multi-participants
+	Client       *http.Client                     `json:"-"` // custom http client (optional)
+	Headers      map[string]string                `json:"-"` // custom headers (optional)
+	Tools        []json.Marshaler                 // The tool specs to send to LLM API. Bring your own tools (optional)
+	Options      *Options                         // Options (optional) added to each NewRequest
+	StreamWriter W1                               `json:"-" gorm:"-"` // for Get and other funcs that use [E.Get]
+	PreRequest   func(request *ChatRequest) error `json:"-"`          // PreRequest modifier hook
+	PostRequest  func(request *ChatRequest) error `json:"-"`          // PreRequest modifier hook
+	Handlers     []StreamHandler                  `json:"-"`          // Handlers **added** to all requests
+	From         string                           // From for new ChatMessages, used by [E.MultiChat], [E.MultiChat2] for multi-participants
+	ThreadID     uuid.UUID                        // ThreadID used for new ChatMessages, used by [E.MultiChat], [E.MultiChat2] for multi-participants
 }
 
 func ToMarshalers(v ...json.Marshaler) []json.Marshaler {
@@ -64,23 +61,24 @@ func _() {
 	ToMarshalers(json.RawMessage(""))
 }
 
-type (
-	W  interface{ New() StreamHandler }
-	W1 struct {
-		// Writer if non-nil will be automatically added as a stream handler to [[E.Get]]. and if none others, [[E.Stream]]
-		Writer, ThinkWriter, ToolWriter, UsageWriter io.Writer `json:"-"`
-		ThinkPre                                     string    // optional, default used in [NewEndpoint]
-		ThinkPost                                    string    // optional, default used in [NewEndpoint]
-	}
-)
+type W interface{ New() StreamHandler }
+
+// W1 (writer wrapper v1)
+type W1 struct {
+	// Writer if non-nil will be automatically added as a stream handler to [[E.Get]]. and if none others, [[E.Stream]]
+	Writer, ThinkWriter, ToolWriter, UsageWriter io.Writer `json:"-"`
+	ThinkPre                                     string    // optional, default used in [NewEndpoint]
+	ThinkPost                                    string    // optional, default used in [NewEndpoint]
+}
+
+func (w W1) IsEmpty() bool {
+	return w == (W1{})
+}
 
 var _ W = W1{}
 
 func Noop(cr ChatResponse) error { return nil }
 func (w W1) New() StreamHandler {
-	if w.Writer == nil || w.Writer == io.Discard {
-		return Noop
-	}
 	return NewHandlerOut(w.Writer, w.ThinkWriter, w.ToolWriter, w.UsageWriter, w.ThinkPre, w.ThinkPost)
 }
 
@@ -106,7 +104,7 @@ var (
 
 	ThinkRequestType        = false // if think should be wrapped in `{"effort": v}`
 	StopAtFirstHandlerError = true  // if frame should stop processing at first error, or send the frame to all handlers
-	HideThink               = false // for default printer
+	HideThink               = false // for default printer [NewHandlerOut]
 	HideToolCalls           = false // for default printer
 	HideUsageStats          = false // for default printer
 	TruncateLogToolOutChars = -1
@@ -134,6 +132,8 @@ func firstEnv(k []string) string {
 }
 
 // NewEndpoint reads env and returns a new reusable Endpoint
+//
+// # Customize by replacing [Default]
 //
 // See [E.StreamBG] or [E.Stream] or [E.Get]
 func NewEndpoint(options *Options, tools []json.Marshaler) E {
@@ -169,16 +169,12 @@ func NewEndpoint(options *Options, tools []json.Marshaler) E {
 			"Authorization": "Bearer " + k,
 		}
 	}
-	var w1 W1
-	//if DefaultWriter != nil { // TODO: default streamwriter
-	//	w1 = W1{Writer: DefaultWriter, ThinkPre: DefaultThinkPre, ThinkPost: DefaultThinkPost}
-	//}
 	return E{
 		Host: hostURL, Model: model,
 		Client:       DefaultHTTPClient,
 		Options:      options,
 		Tools:        tools,
-		StreamWriter: w1,
+		StreamWriter: W1{}, // empty streamwriter, no output
 		Headers:      hdr,
 		Handlers:     nil,
 		ThreadID:     DefaultThread,
@@ -287,10 +283,8 @@ type ChatResponse struct {
 	DoneReason2 string          `json:"finish_reason,omitempty" gorm:"-"` // INTERNAL do not use
 	Message     Message         `json:"message"`                          // for stream, handlers
 	Stats       `gorm:"embedded"`
-	Choices     []Choice  `json:"choices,omitempty"` // INTERNAL do not use
-	Object      string    `json:"object,omitempty"`
-	Usage       *Usage    `json:"usage,omitempty"`
-	Timings     *LTimings `json:"timings,omitempty"`
+	Choices     []Choice `json:"choices,omitempty"` // INTERNAL do not use
+	Object      string   `json:"object,omitempty"`
 }
 
 type Usage struct {
@@ -320,7 +314,8 @@ type Stats struct {
 	TotalDuration      time.Duration `json:"total_duration,omitempty"`
 	PromptEvalCount    int           `json:"prompt_eval_count,omitempty"`
 	EvalCount          int           `json:"eval_count,omitempty"`
-	Usage
+	Usage              *Usage        `json:"usage,omitempty"`
+	Timings            *Timings      `json:"timings,omitempty"`
 }
 
 // Message from [LMessage] has [Message.Add]
@@ -557,29 +552,30 @@ func StdoutHandler(cr ChatResponse) error {
 }
 
 // NewHandlerOut plain 🍔
-// is a stateful closure **for a single message**
+// is a stateful closure for printing **a single assistant message**
+//
+// writers: Output, Thinking, ToolCalls, Usage
 func NewHandlerOut(w, tw, to, uo io.Writer, thinkpre string, thinkpost string) StreamHandler {
-	if w == nil || w == io.Discard {
-		return func(cr ChatResponse) error { return nil }
+	if w == nil {
+		w = io.Discard
 	}
-	inreason := false
 	hidethink := HideThink
 	if !hidethink && tw == nil {
-		slog.Warn("had to copy tw from w, set mllm.HideThink or E.ThinkWriter to prevent this warning")
+		slog.Warn("had to copy tw from w, set mllm.HideThink or add a ThinkWriter to prevent this warning")
 		tw = w // TODO: make hidethink true if no ThinkWriter
 	}
-	hidetools := HideToolCalls
-	hidestats := false
+	hidetools := HideToolCalls || to == nil
+	hidestats := uo == nil
 	wroteC := false
 	wroteT := false
 	_ = wroteT
-	var calls []json.RawMessage
+	inreason := false
+	var calls []json.RawMessage // gathers and waits for Done
 	return func(cr ChatResponse) error {
 		msg := cr.Message
 		content := msg.Content
 		think := msg.Reasoning
 		done := cr.Done
-
 		if think != "" && !hidethink {
 			if !inreason {
 				inreason = true
@@ -599,7 +595,7 @@ func NewHandlerOut(w, tw, to, uo io.Writer, thinkpre string, thinkpost string) S
 				}
 				fflush(tw)
 				wroteT = true
-				time.Sleep(time.Millisecond) // fflush tw
+				time.Sleep(time.Millisecond) // fflush tw before write to w
 			}
 			_, _ = fmt.Fprint(w, content)
 			fflush(w)
@@ -608,43 +604,51 @@ func NewHandlerOut(w, tw, to, uo io.Writer, thinkpre string, thinkpost string) S
 		if !hidetools && len(cr.Message.ToolCalls) != 0 {
 			calls = append(calls, cr.Message.ToolCalls...)
 		}
-		if done {
-			if inreason { // rare but, could be 'cancelled' or other done with no content TODO: check done reason
-				_, _ = fmt.Fprint(tw, thinkpost)
-				if ThinkNewline {
-					_, _ = fmt.Fprint(tw, "\n")
-				}
-				fflush(tw)
-				wroteT = true
+		if done && wroteT && inreason { // maybe toolcall, could be 'cancelled' or other done with no content TODO: check done reason
+			_, _ = fmt.Fprint(tw, thinkpost)
+			if ThinkNewline {
+				_, _ = fmt.Fprint(tw, "\n")
 			}
-			if len(calls) != 0 && ToolWriter != nil && to != nil {
+			fflush(tw)
+			wroteT = true
+			inreason = false
+		}
+
+		if done && len(calls) != 0 {
+			if !hidetools && len(calls) != 0 && ToolCallFormatter != nil && to != nil {
 				for i := range calls {
-					_ = ToolWriter(to, calls[i])
+					_ = ToolCallFormatter(to, calls[i]) // tool calls have "index" field already
 					fflush(to)
 				}
-			} else if wroteC { // toolwriter should print new line
+			} else if wroteC { // toolwriter will have printed its own newline char
 				_, _ = fmt.Fprint(w, "\n")
+				fflush(w)
 			}
+		} else if done && wroteC { // add new line after content
+			_, _ = fmt.Fprint(w, "\n")
 			fflush(w)
-			if !hidestats && (cr.Usage != nil) {
-				_ = ToolWriter(uo, ncode.JSON(cr.Usage))
-			}
+		}
+		// usage outside of 'done'. in case, TODO: related to usage-after-done fix
+		// TODO: cr.Done should contain cr.Usage not two separate
+		if !hidestats && (cr.Usage != nil) {
+			_, _ = fmt.Fprint(uo, "\n")
+			//			fflush(w)
+			_ = json.NewEncoder(uo).Encode(cr.Usage)
 			fflush(uo)
-
+		}
+		if done {
 			// be kind rewind
 			calls = nil
 			wroteC = false
 			wroteT = false
 			inreason = false
-			hidethink = HideThink
-			hidetools = HideToolCalls
 		}
-
 		return nil
 	}
 }
 
 func toolWriter(w io.Writer, rawMessage json.RawMessage) (err error) {
+	fflush(w)
 	err = json.NewEncoder(w).Encode(map[string]any{"mllm_tool_call": rawMessage})
 	if err != nil {
 		return err
@@ -673,6 +677,10 @@ func (c *ChatResponse) Handler(in ChatResponse) error {
 	}
 	if in.Stats != (Stats{}) {
 		c.Stats = in.Stats // TODO: stats update
+	}
+	if in.Usage != nil {
+		c.Usage = in.Usage
+		c.Usage.Model = in.Model
 	}
 	if c.Usage == nil {
 		c.Usage = in.Usage
@@ -712,20 +720,20 @@ func (e E) NewRequest(messages []Message, think any) *ChatRequest {
 
 // Do sends a [ChatRequest] and streams response in [E.Read]
 func (e E) Do(ctx context.Context, creq ChatRequest, handlers []StreamHandler) error {
-	if len(handlers) == 0 && e.StreamWriter.Writer != nil {
+	if len(handlers) == 0 && !e.StreamWriter.IsEmpty() {
 		handlers = []StreamHandler{e.StreamWriter.New()}
 	}
 	if len(handlers) == 0 {
-		return Errorf("no stream handlers were given")
+		return Errorf("Do: no stream handlers were given")
 	}
 	bodyBytes, err := json.Marshal(creq)
 	if err != nil {
-		return Errorf("failed to marshal request: %w", err)
+		return Errorf("json encode request: %w", err)
 	}
 	if creq.Options != nil && creq.Debug > 1 {
 		Slog().Info("sending body js", "body", json.RawMessage(bodyBytes), "size", len(bodyBytes))
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", e.Host.String(), bytes.NewReader(bodyBytes))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.Host.String(), bytes.NewReader(bodyBytes))
 	if err != nil {
 		return Errorf("failed to create request: %w", err)
 	}
@@ -772,7 +780,7 @@ func (e E) Do(ctx context.Context, creq ChatRequest, handlers []StreamHandler) e
 
 type (
 	Calls[T any] []Call[T]
-	StringCalls  []Call[string] // "arguments": "{"
+	StringCalls  []Call[string] // i.e. "arguments": "{"
 )
 
 // Combined fragments of tool calls into final calls
@@ -810,8 +818,8 @@ type minireader struct {
 	errors      []error
 	modeP1      bool
 	callsparsed StringCalls
-	Timings     *LTimings
-	Usage       *Usage
+	Stats       Stats
+	Done        bool
 }
 
 func (m minireader) NLines() int {
@@ -822,6 +830,11 @@ func (m minireader) Err() error {
 	return errors.Join(m.errors...)
 }
 
+// ReadStreamFrame reads a line (`data: {}`) into m minireader
+//
+// If chunkptr is nil, no usage/Done swap happens.
+// If chunkptr is given, Usage and Done chunk are not handled, and are instead copied to chunkPtr.
+// After receiving Done chunk, chunkPtr should be nil for final line(s)
 func (m *minireader) ReadStreamFrame(line []byte, handlers []StreamHandler, chunkPtr *ChatResponse) error {
 	m.nlines++
 	trimmedLine := bytes.TrimSpace(line)
@@ -863,12 +876,6 @@ func (m *minireader) ReadStreamFrame(line []byte, handlers []StreamHandler, chun
 			error: stackerr.Errorf("Read: %w", err),
 			body:  trimmedLine,
 		}
-	}
-	if chunk.Usage != nil {
-		m.Usage = chunk.Usage
-	}
-	if chunk.Timings != nil {
-		m.Timings = chunk.Timings
 	}
 	// various migrations, TODO: remove some unused after confirming all providers
 	{
@@ -935,22 +942,31 @@ func (m *minireader) ReadStreamFrame(line []byte, handlers []StreamHandler, chun
 		chunk.Message.PendingToolCalls = nil
 	}
 
-	if chunk.Done {
-		if chunk.Usage == nil && m.Usage != nil {
-			chunk.Usage = new(*m.Usage)
-		}
-		if chunk.Timings == nil && m.Timings != nil {
-			chunk.Timings = new(*m.Timings)
-		}
+	if chunk.Stats != (Stats{}) {
+		//println("\n\nLINE", string(line), "\n\n\n")
+		m.Stats = NewStats(chunk.Usage, chunk.Timings) // collect stats. done was previous frame
+	} else if chunk.Done {
+		chunk.Stats = m.Stats // move stats into this chunk // maybe empty
 	}
 
-	// to fix usage-after-done api issue, send to handlers at the end
+	// slog.Info("last", "chunk", chunk, "hasptr", chunkPtr != nil)
+	// to fix usage-after-done api issue, send to handlers at the end (usage-with-done)
 	if chunkPtr != nil {
-		*chunkPtr = chunk
-		if chunk.Done && chunk.Usage == nil {
+		if chunkPtr.Done {
+			chunkPtr.Stats = m.Stats // assign stats to ptr
+		} else {
+			m.Done = chunk.Done || m.Done
+			if m.Done {
+				chunk.Done = true
+				chunk.Stats = m.Stats
+			}
+			*chunkPtr = chunk // replace with new Done
+		}
+		if chunk.Done || chunkPtr.Done {
 			return nil // handled by caller
 		}
 	}
+	// slog.Info("sending", "chunk", chunk)
 	// each of the StreamHandlers (such as [ChatResponse.Handler] )
 	return runHandlers(chunk, handlers...)
 }
@@ -997,17 +1013,28 @@ func (e E) Read(ctx context.Context, reader *bufio.Reader, handlers ...StreamHan
 			return Errorf("ReadStream: %q: %w", e.Host.Host, err)
 		}
 
-		// put Done as last
-		var latestChunk ChatResponse
-		latestChunkptr := &latestChunk
-		if latestDoneChunk.Done {
-			latestChunkptr = nil // de-duped
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
+			continue
+		}
+
+		//	if bytes.Equal(line, []byte("data: [DONE]")) {
+		//		slog.Info("stream finished", "got", latestDoneChunk)
+		//	}
+		// to make usage-with-done instead of usage-after-done
+		var latestChunkptr *ChatResponse
+		if !latestDoneChunk.Done {
+			var latestChunk ChatResponse
+			latestChunkptr = &latestChunk // wait for Done
+		} else {
+			latestChunkptr = &latestDoneChunk // gather stats into the done cr
 		}
 		if err := mini.ReadStreamFrame(line, handlers, latestChunkptr); err != nil {
 			return Errorf("ReadStreamFrame %q: %w", e.Host.Host, err)
 		}
-		if latestChunk.Done && latestChunk.Usage == nil { // this will be last sent
-			latestDoneChunk = latestChunk
+		//	slog.Info("handled frame", "frame", latestChunkptr, "txt", string(line))
+		if latestChunkptr != nil && latestChunkptr.Done && latestChunkptr.Usage == nil { // this will be last sent
+			latestDoneChunk = *latestChunkptr
 		}
 	} // stream loop done
 
@@ -1086,17 +1113,34 @@ func (st Stats) SummaryString() string {
 	return buf.String()
 }
 
-func NewStats(u Usage, ti LTimings) Stats {
+func NewStats(u *Usage, ti *Timings) Stats {
+	pt := 0
+	if u != nil && u.PromptTokens != nil {
+		pt = *u.PromptTokens
+	}
+	ec := 0
+	if u != nil && u.CompletionTokens != nil {
+		ec = *u.CompletionTokens
+	}
+
+	gti := ti
+	if ti == nil {
+		gti = new(Timings)
+	}
 	return Stats{
 		Usage:              u,
-		PromptEvalDuration: time.Duration(ti.PromptMs * float64(time.Millisecond)),
-		LoadDuration:       0,
-		EvalDuration:       time.Duration(ti.PredictedMs * float64(time.Millisecond)),
+		Timings:            ti,
+		TotalDuration:      time.Duration((gti.PromptMs + gti.PredictedMs) * float64(time.Millisecond)),
+		PromptEvalDuration: time.Duration(gti.PromptMs * float64(time.Millisecond)),
+		EvalDuration:       time.Duration(gti.PredictedMs * float64(time.Millisecond)),
+		PromptEvalCount:    pt,
+		EvalCount:          ec,
 	}
 }
 
 // Summary in well-known format
 func Summary(w io.Writer, st Stats) (err error) {
+	st = NewStats(st.Usage, st.Timings) // TODO: remove
 	if st.TotalDuration != 0 {
 		_, err = fmt.Fprintf(w, "total duration:       %v\n", st.TotalDuration)
 		if err != nil {

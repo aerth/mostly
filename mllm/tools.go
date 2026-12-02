@@ -99,8 +99,11 @@ func CtxClient(ctx context.Context) (E, bool) {
 // Tool Runner should wrap this in a [ReplyTool] or [ReplyToolOrError]
 func (t Tools) Run(ctx context.Context, name string, args any) (output any, err error) {
 	tool := t.ByName(name)
+	if tool.Spec == nil {
+		return nil, Errorf("%w", ErrToolNotFound)
+	}
 	if tool.Exec == nil { // a non-exec tool should not be handled by Run
-		return nil, Errorf("tool %q %w", name, ErrToolNotFound)
+		return nil, Errorf("%w", ErrNoExec)
 	}
 	out, err := tool.Run(ctx, args)
 	if err != nil {
@@ -109,7 +112,10 @@ func (t Tools) Run(ctx context.Context, name string, args any) (output any, err 
 	return out, nil
 }
 
-var ErrToolNotFound = errors.New("not found")
+var (
+	ErrToolNotFound = errors.New("tool not found")
+	ErrNoExec       = errors.New("tool has no exec")
+)
 
 // Run should be wrapped in a [ReplyTool] or [ReplyToolOrError]
 func (t Tool) Run(ctx context.Context, args any) (output any, err error) {

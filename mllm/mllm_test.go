@@ -17,7 +17,18 @@ import (
 )
 
 func TestMain(t *testing.M) {
-	_ = godotenv.Load("../.env")
+	def := mllm.Default
+	mllm.Default = func() mllm.E {
+		x := def()
+		x.StreamWriter.Writer = os.Stdout
+		x.StreamWriter.ThinkWriter = os.Stderr
+		x.StreamWriter.ToolWriter = os.Stderr
+		x.StreamWriter.UsageWriter = os.Stderr
+		return x
+	}
+	if _, err := os.Stat("mllm.go"); err == nil {
+		_ = godotenv.Load("../.env")
+	}
 	slog.SetDefault(slog.New(
 		slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{AddSource: true, ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
 			if a.Key == slog.SourceKey {
@@ -27,10 +38,10 @@ func TestMain(t *testing.M) {
 			return a
 		}}),
 	)) // log json to stdout
-	def := mllm.Default()
+	e := mllm.Default()
 
 	// check for required env vars
-	if err := def.ValidateConfig(false); err != nil {
+	if err := e.ValidateConfig(false); err != nil {
 		println("SKIPPING: mllm tests:", strings.ReplaceAll(err.Error(), "\n", " "))
 		return
 	}
@@ -40,8 +51,10 @@ func TestMain(t *testing.M) {
 func TestExample(t *testing.T) {
 	ctx := t.Context()
 	var cr mllm.ChatResponse
-	err := <-mllm.Default().StreamBG(ctx, mllm.Messages{{Role: "user", Content: "hi"}}, false, cr.Handler)
-	println("Bot:", cr.Message.Content)
+	err := <-mllm.Default().StreamBG(ctx, mllm.Messages{
+		{Role: "user", Content: "hi"},
+	}, false, cr.Handler)
+	//println("Bot:", cr.Message.Content)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +98,7 @@ func TestGetWithDefaultStreamHandler(t *testing.T) {
 	// Default() will have this writer as a stream handler
 	client := mllm.Default()
 	client.StreamWriter.Writer = io.MultiWriter(&buf, os.Stderr) // stream generated output to stderr
+	client.StreamWriter.ThinkWriter = io.Discard
 	//mllm.HideThink = true
 	ctx := t.Context()
 	println("starting:")
@@ -95,10 +109,14 @@ func TestGetWithDefaultStreamHandler(t *testing.T) {
 	println("finished:", "\n"+got.Message.Content)
 	println(got.SummaryString())
 	if buf.Len() == 0 {
+		slog.Warn("got no output", "got", got)
 		return
 	}
+	if got.Message.Content == buf.String() { // stderr has newline after resp.Done
+		t.Fatalf("formatter did not add newline")
+	}
 	if got.Message.Content+"\n" != buf.String() { // stderr has newline after resp.Done
-		t.Fatalf("wanted stderr to show same as Get, got: %s", buf.String())
+		t.Fatalf("wanted stderr to show same as Get, got: %q want %q", buf.String(), got.Message.Content+"\n")
 	}
 }
 

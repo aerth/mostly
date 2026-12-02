@@ -46,14 +46,15 @@ var DefaultThread = uuid.Nil()
 
 var (
 	DefaultOptions = Options{
-		Temperature: new(1.0),
-		Seed:        -1,
+		Temperature:   new(1.0),
+		Seed:          -1,
+		StreamOptions: map[string]any{"include_usage": true},
 	}
-	DefaultModel      string
-	DefaultHost       string
+	DefaultModel      string // --model flag
+	DefaultHost       string // --host flag
 	DefaultHTTPClient *http.Client
 	ForcePath         = false
-	ThinkNewline      = true // should stay false if [DefaultThinkPost] has new line
+	ThinkNewline      = true // For [NewHandlerOut]. Should stay false if [DefaultThinkPost] has new line
 )
 
 // ToolCallFormatter formats a tool call for call log
