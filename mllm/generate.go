@@ -84,15 +84,19 @@ func (e E) Get(ctx context.Context, messages []Message, think any) (ChatResponse
 	var chatResp ChatResponse
 	// add an output for printing the stream to terminal (stderr, stdout, a file, etc...)
 	var handlers []StreamHandler
-	if len(e.Handlers) == 0 && e.StreamWriter.Writer != nil {
+	if len(e.Handlers) == 0 && !e.StreamWriter.IsEmpty() {
 		handlers = []StreamHandler{e.StreamWriter.New()}
 	} else {
-		handlers = []StreamHandler{} // no writer, uses printing
+		handlers = []StreamHandler{} // no writer, must be printing elsewhere
 	}
+
+	// add this chatResp StreamHandler to collect response for returning
 	handlers = append(handlers, chatResp.Handler)
 	if len(e.Handlers) != 0 {
 		handlers = append(handlers, e.Handlers...)
 	}
+
+	// stream it
 	err := e.Stream(ctx, messages, think, handlers...)
 	if err != nil {
 		return chatResp, Errorf("Stream: %w", err)
