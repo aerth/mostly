@@ -1,3 +1,4 @@
+PKGS=cancellable filters flagpkg godotenv httpserver journalwriter mllm ncode stackerr superchan superlog vector256
 build: tests cmds
 all: lint tests cmds
 tests: *.go */*.go */*/*.go
@@ -9,4 +10,4 @@ clean:
 lint:
 	golangci-lint run
 test:
-	go test -v -failfast -parallel 10 -race -timeout 2m -short ./...
+	for dir in ${PKGS}; do go test -v -failfast -parallel 10 -race -timeout 2m -short ./$$dir/... || exit $$?; done
