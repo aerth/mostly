@@ -9,6 +9,7 @@ Use `stackerr.Errorf("%w", err)` everywhere, and then `log.Printf("%+v", err)` f
 When using `slog` package, the trace is simplified to a single-line.
 
 Use `%w` verb to wrap existing errors:
+
 ```go
 return stackerr.Errorf("parsing file: %w", io.EOF)
 // elsewhere, print with slog or log:
@@ -18,6 +19,7 @@ println(fmt.Sprintf("%+v", err))
 ```
 
 Use var to swap with `fmt.Errorf` making refactoring easy.
+
 ```go
 var Errorf = stackerr.Errorf
 var Errorf = fmt.Errorf
@@ -70,6 +72,8 @@ Cancellable Channel Context [superchan](./superchan/)
 
 Works with llama.cpp and ollama, using `/v1/chat/completions` endpoint. The `Default` function loads a new client from environment (`LLM_MODEL`, `LLM_HOST`, `LLM_API_KEY`)
 
+Create a StreamHandler to process streaming-llm responses.
+
 ```go
 package main
 
@@ -78,13 +82,18 @@ import (
 
 	"github.com/aerth/mostly/mllm"
 )
-
-func main() {
-	ctx := context.TODO()
-	_, err := mllm.Default().Generate(ctx, "[some system prompt]", "[some prompt]", false)
+func streamToStdout(){
+    ai := mllm.Default()
+	handler := mllm.Print
+	err := ai.Stream(ctx, mllm.Messages{
+		{Role: "user", Content: "In one sentence quickly, describe software that does not suck"},
+	}, false, handler)
 	if err != nil {
 		println(err.Error())
 	}
+}
+func main(){
+  streamToStdout()
 }
 ```
 
