@@ -9,6 +9,9 @@ type lMessage struct {
 	Object            string     `json:"object"`
 	Timings           lTimings   `json:"timings"`
 }
+
+var _ = lMessage{} // TODO: remove
+
 type (
 	lDelta   struct{}
 	lChoices struct {
