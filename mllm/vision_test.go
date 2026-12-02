@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/aerth/mostly/mllm"
@@ -23,6 +24,10 @@ func TestVision(t *testing.T) {
 		{Role: "user", Content: "Whats this image say", Images: [][]byte{img}},
 	}
 	got, err := client.Get(ctx, convo, false)
+	if err != nil && strings.Contains(err.Error(), "image input is not supported") {
+		t.Skipf("skipping vision test: %+v", err)
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
