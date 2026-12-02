@@ -308,14 +308,14 @@ type Choice struct {
 
 // Stats has [Stats.String]
 type Stats struct {
-	LoadDuration       time.Duration `json:"load_duration,omitempty"`
-	PromptEvalDuration time.Duration `json:"prompt_eval_duration,omitempty"`
-	EvalDuration       time.Duration `json:"eval_duration,omitempty"`
-	TotalDuration      time.Duration `json:"total_duration,omitempty"`
-	PromptEvalCount    int           `json:"prompt_eval_count,omitempty"`
-	EvalCount          int           `json:"eval_count,omitempty"`
-	Usage              *Usage        `json:"usage,omitempty"`
-	Timings            *Timings      `json:"timings,omitempty"`
+	LoadDuration       time.Duration `json:"load_duration,omitempty" gorm:"-"`
+	PromptEvalDuration time.Duration `json:"prompt_eval_duration,omitempty" gorm:"-"`
+	EvalDuration       time.Duration `json:"eval_duration,omitempty" gorm:"-"`
+	TotalDuration      time.Duration `json:"total_duration,omitempty" gorm:"-"`
+	PromptEvalCount    int           `json:"prompt_eval_count,omitempty" gorm:"-"`
+	EvalCount          int           `json:"eval_count,omitempty" gorm:"-"`
+	Usage              *Usage        `json:"usage,omitempty" gorm:"type:jsonb;serializer:json;default:null;"`
+	Timings            *Timings      `json:"timings,omitempty" gorm:"type:jsonb;serializer:json;default:null;"`
 }
 
 // Message from [LMessage] has [Message.Add]
