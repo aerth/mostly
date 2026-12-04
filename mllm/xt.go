@@ -26,6 +26,13 @@ type ChatMessage struct {
 
 func (m *ChatMessage) HandleChat(cr ChatResponse) error {
 	m.Message = m.Message.Add(cr.Message)
+	if cr.Usage != nil && cr.Timings != nil {
+		m.Stats = NewStats(cr.Usage, cr.Timings)
+	} else if cr.Usage != nil {
+		m.Usage = cr.Usage
+	} else if cr.Timings != nil {
+		m.Timings = cr.Timings
+	}
 	return nil
 }
 

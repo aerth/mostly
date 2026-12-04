@@ -946,10 +946,7 @@ func (m *minireader) ReadStreamFrame(line []byte, handlers []StreamHandler, chun
 	}
 
 	if chunk.Stats != (Stats{}) {
-		//println("\n\nLINE", string(line), "\n\n\n")
-		m.Stats = NewStats(chunk.Usage, chunk.Timings) // collect stats. done was previous frame
-	} else if chunk.Done {
-		chunk.Stats = m.Stats // move stats into this chunk // maybe empty
+		m.Stats = NewStats(chunk.Usage, chunk.Timings) // collect stats. cr.Done was previous frame
 	}
 
 	// slog.Info("last", "chunk", chunk, "hasptr", chunkPtr != nil)
