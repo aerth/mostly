@@ -17,7 +17,7 @@ func TestStream4(t *testing.T) {
 		t.SkipNow()
 		return
 	}
-	mllm.DefaultKeepAlive = 0
+	mllm.Defaults.KeepAlive = 0
 	ai.Options.StreamOptions = map[string]any{"include_usage": true}
 	ctx := t.Context()
 	got, err := ai.Get(ctx, mllm.Messages{

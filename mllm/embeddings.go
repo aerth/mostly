@@ -166,12 +166,13 @@ func (e *EmbedResponse) GetEmbeddings() vector256.Vector256 {
 // NewEmbed request
 func NewEmbed(s string) EmbedRequest {
 	reqBody := EmbedRequest{
-		Model:      "",
+		Host:       EmbedOptions.URL,
+		Model:      EmbedOptions.Model,
 		Input:      s,
-		Options:    DefaultEmbedOptions,
+		Options:    EmbedOptions.Options,
 		Truncate:   new(true),
 		Dimensions: vector256.VarLen,
-		KeepAlive:  DefaultKeepAlive,
+		KeepAlive:  Defaults.KeepAlive,
 	}
 	return reqBody
 }

@@ -121,6 +121,17 @@ var Defaults = struct {
 	DefaultHTTPClient       *http.Client
 	ForcePath               bool
 	ThinkNewline            bool // For [NewHandlerOut]. Should stay false if [DefaultThinkPost] has new line
+
+	// From for ChatMessage
+	// (bot name used in MultiChat, MultiChat2)
+	From string
+
+	Thread uuid.UUID // default thread for MultiChat, MultiChat2
+
+	// KeepAlive used in [E.NewRequest] and [E.GenerateText]
+	//
+	// Ollama users can set -1
+	KeepAlive int // -1
 }{
 	ThinkPre:  "Thinking:\n",            // for default printer
 	ThinkPost: "\n... done thinking.\n", // for default printer
@@ -135,7 +146,7 @@ var Defaults = struct {
 	DebugLLM2:               os.Getenv("LLM_DEBUG") == "2" || os.Getenv("MLLM_DEBUG") == "2",
 	DebugLLM:                os.Getenv("LLM_DEBUG") == "1" || os.Getenv("MLLM_DEBUG") == "1",
 	Quiet:                   false, // quiet the debug
-
+	KeepAlive:               -1,
 }
 
 // envs for mllm defaults, order subject to change
@@ -205,8 +216,8 @@ func NewEndpoint(options *Options, tools []json.Marshaler) E {
 		StreamWriter: W1{}, // empty streamwriter, no output
 		Headers:      hdr,
 		Handlers:     nil,
-		ThreadID:     DefaultThread,
-		From:         DefaultFrom,
+		ThreadID:     Defaults.Thread,
+		From:         Defaults.From,
 	}
 	e.fixup()
 	return e
@@ -365,7 +376,7 @@ type message2 struct {
 	ToolCallID2      string      `json:"id,omitempty" gorm:"-"`                // Internal, DO NOT USE
 	Reasoning2       string      `json:"reasoning,omitempty" gorm:"-"`         // Internal, DO NOT USE
 	Reasoning3       string      `json:"reasoning_content,omitempty" gorm:"-"` // Internal, DO NOT USE
-	PendingToolCalls StringCalls `json:"-" gorm:"-"`
+	PendingToolCalls stringCalls `json:"-" gorm:"-"`
 }
 
 func (m *Message) UnmarshalJSON(b []byte) error {
@@ -750,7 +761,7 @@ func (e E) NewRequest(messages []Message, think any) *ChatRequest {
 		Messages:  messages,
 		Stream:    true,
 		Think:     thunk,
-		KeepAlive: DefaultKeepAlive,
+		KeepAlive: Defaults.KeepAlive,
 		Options:   e.Options,
 		Tools: slices.DeleteFunc(slices.Clone(e.Tools), func(v json.Marshaler) bool {
 			return v == nil
@@ -820,8 +831,8 @@ func (creq ChatRequest) Do(ctx context.Context, e E, handlers ...StreamHandler) 
 }
 
 type (
-	Calls[T any] []Call[T]
-	StringCalls  []Call[string] // i.e. "arguments": "{"
+	toolCalls[T any] []Call[T]
+	stringCalls      []Call[string] // i.e. "arguments": "{"
 )
 
 // Combined fragments of tool calls into final calls
@@ -830,8 +841,8 @@ type (
 // Used in [E.Read] to finish a stream
 //
 // Should remove [Call] from this TODO:
-func (c StringCalls) Combined() Calls[string] {
-	var a StringCalls
+func (c stringCalls) Combined() toolCalls[string] {
+	var a stringCalls
 	for i := range c {
 		if len(a) == 0 || c[i].Index != a[len(a)-1].Index {
 			a = append(a, c[i])
@@ -839,11 +850,11 @@ func (c StringCalls) Combined() Calls[string] {
 			a[len(a)-1].Function.Arguments += c[i].Function.Arguments
 		}
 	}
-	return Calls[string](a)
+	return toolCalls[string](a)
 }
 
 // ToJSON used in [E.Read] to recombine to unparsed RawMessages
-func (c Calls[T]) ToJSON() []json.RawMessage {
+func (c toolCalls[T]) ToJSON() []json.RawMessage {
 	if len(c) == 0 {
 		return nil
 	}
@@ -858,7 +869,7 @@ type minireader struct {
 	nlines      int
 	errors      []error
 	modeP1      bool
-	callsparsed StringCalls
+	callsparsed stringCalls
 	Stats       Stats
 	Done        bool
 }

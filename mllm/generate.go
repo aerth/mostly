@@ -151,7 +151,7 @@ func (e E) GenerateText(ctx context.Context, s string, handlers ...StreamHandler
 		Model:     e.Model,
 		Prompt:    s,
 		Stream:    true,
-		KeepAlive: DefaultKeepAlive,
+		KeepAlive: Defaults.KeepAlive,
 		Options:   e.Options,
 	}
 	if err := greq.Do(ctx, e, handlers...); err != nil {

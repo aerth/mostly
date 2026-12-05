@@ -31,17 +31,7 @@ var ThreadHasher = func(v string) uuid.UUID {
 	return id
 }
 
-// DefaultKeepAlive used in [E.NewRequest] and [E.GenerateText]
-//
-// Ollama users can set -1
-var DefaultKeepAlive = -1
-
 var NoLogFlags bool // NoLogFlags can be set to true to disable -v and -q flags
-
-// DefaultThread for all [Message.ToChatMessage] calls.
-//
-// Applications may use this for chat rooms, conversations, etc
-var DefaultThread = uuid.Nil()
 
 var DefaultOptions = Options{
 	Temperature:   new(1.0),
@@ -57,11 +47,9 @@ var (
 	ToolCallFormatter = toolWriter
 )
 
-// DefaultFrom for ChatMessage
-// (bot name used in MultiChat, MultiChat2)
-var DefaultFrom string
-
 // Default creates a new reusable LLM client (from env) using [NewEndpoint] with DefaultOptions and no tools.
+//
+// not to be confused with [Defaults]
 var Default = func() E {
 	e := NewEndpoint(nil, nil)
 	return e
@@ -75,23 +63,19 @@ var (
 // EmbedOptions application-wide global options
 //
 // Apart from Path, all serve as fallback if not present in request/env.
+//
+// see [EmbedRequest]
 var EmbedOptions = struct {
-	URL        url.URL
-	Model      string            // if req.Model is empty and env is empty
-	Dimensions int               // must match [vector256.VarLen]
-	EnvHost    string            // the ENV_VAR to check to override [E.Host] (for when using 2 different hosts for llm,embeddings.)
-	Path       string            // custom endpoint url path (default /api/embed)
-	Headers    map[string]string // if different than LLM_API_KEY
+	EmbedRequest
+	URL     url.URL           // OPTIONAL: pick URL or Path  not both
+	EnvHost string            // OPTIONAL: the ENV_VAR to check to override [E.Host] (for when using 2 different hosts for llm,embeddings.)
+	Path    string            // OPTIONAL: custom endpoint url path (default /api/embed), pick URL or Path not both
+	Headers map[string]string // OPTIONAL: if different than LLM_API_KEY, non-nil replaces E.Headers
 }{
 	Model:   "nomic-embed-text:v1.5",
 	EnvHost: "LLM_EMBED_HOST",
 	Path:    "/v1/embeddings", // Path is to use same as [E.Host] but different path. NOT used if URL is set
 }
-
-// DefaultEmbedOptions is added to the embed requests
-//
-// Untested
-var DefaultEmbedOptions map[string]any // nil
 
 // ThreadFlag (flag name) can be renamed if collision with other flag name in your app.
 // If empty, it will not be used in [Flags]
@@ -109,14 +93,14 @@ var threadFlagFn = func(s string) error {
 		}
 		id = ThreadHasher(s)
 	}
-	DefaultThread = id
+	Defaults.Thread = id
 	return nil
 }
 
 // FlagsBasic are more unlikely to collide with other flags than [Flags]
 func FlagsBasic() {
 	flag.IntVar(&DefaultOptions.NumCtx, "llm-ctx", DefaultOptions.NumCtx, "llm num_ctx (0 does not send to api)")
-	flag.IntVar(&DefaultKeepAlive, "keep-alive", DefaultKeepAlive, "keep-alive (default 0 does not send to api, use -1 for infinite)")
+	flag.IntVar(&Defaults.KeepAlive, "keep-alive", Defaults.KeepAlive, "keep-alive (default 0 does not send to api, use -1 for infinite)")
 	flag.Int64Var(&DefaultOptions.Seed, "llm-seed", DefaultOptions.Seed, "llm seed if necessary (0 does not send to api. omitted or -1 is likely 'random')")
 	flag.Float64Var(DefaultOptions.Temperature, "temperature", *DefaultOptions.Temperature, "temperature, negative will use model default")
 	flag.StringVar(&Defaults.DefaultModel, "model", Defaults.DefaultModel, "model (ONLY if no env var)")

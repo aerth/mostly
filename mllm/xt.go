@@ -91,7 +91,7 @@ func (cm ChatMessages) Roles() []string {
 // Should be called ONCE per message immediately after stream is finished.
 // (otherwise MessageID,timestamp will be different)
 func (m Message) ToChatMessage(from string) *ChatMessage {
-	return NewChatMessage(m, from, DefaultThread)
+	return NewChatMessage(m, from, Defaults.Thread)
 }
 
 // ToThreadMessage with new MessageID, new timestamp.
@@ -185,34 +185,6 @@ func (cm ChatMessages) TopN(n int) ChatMessages {
 	}
 	return cm[l-n:]
 }
-
-// ChatMessageFormatter may skip a message by returning false
-//
-// The returned formatted messages are NEVER stored only sent
-type ChatMessageFormatter = func(cm ChatMessage) ([]Message, bool)
-
-// ToMessagesFormat returns a **temporary** convo for llm to produce a single new [Message]
-// The returned convo should NEVER be stored (only sent to llm) as the Content is modified by formatter.
-func (cm ChatMessages) ToMessagesFormat(fn ChatMessageFormatter) []Message {
-	if fn == nil {
-		fn = DefaultChatMessageFormatter
-	}
-	var a []Message
-	for i := range cm {
-		m, ok := fn(cm[i])
-		if ok {
-			a = append(a, m...)
-		}
-	}
-	return a
-}
-
-// DefaultChatMessageFormatter pass through [ChatMessageFormatter]
-// In a custom implementation, this might add text to Content, replace Role, or insert messages before/after.
-var DefaultChatMessageFormatter = func(cm ChatMessage) ([]Message, bool) {
-	return []Message{cm.Message}, true
-}
-var _ ChatMessageFormatter = DefaultChatMessageFormatter
 
 // MultiChat returns a threaded ChatMessage from given ChatMessages (not Messages like [E.MultiChat2])
 // (with 'from' as [E.From] in 'thread' [E.ThreadID])
