@@ -1,7 +1,7 @@
 # for testing both ollama and llama.cpp
 # model
 
-export DEBUG_LLM=2
+export LLM_DEBUG=2
 
 pattern='.*'
 if [ -n "$1" ]; then
