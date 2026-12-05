@@ -1,6 +1,7 @@
 package mllm
 
 import (
+	"context"
 	"slices"
 	"time"
 	"uuid"
@@ -212,3 +213,30 @@ var DefaultChatMessageFormatter = func(cm ChatMessage) ([]Message, bool) {
 	return []Message{cm.Message}, true
 }
 var _ ChatMessageFormatter = DefaultChatMessageFormatter
+
+// MultiChat returns a threaded ChatMessage from given ChatMessages (not Messages like [E.MultiChat2])
+// (with 'from' as [E.From] in 'thread' [E.ThreadID])
+//
+// For Messages input see [E.MultiChat2]
+//
+// Like all [E] methods, uses stream mode with /v1/chat/completions endpoint.
+func (e E) MultiChat(ctx context.Context, messages ChatMessages, think any) (ChatMessage, error) {
+	x, err := e.Get(ctx, messages.ToMessages(), think)
+	// still make empty chat message to hold the usage if any
+	cm := *x.Message.ToThreadMessage(e.From, e.ThreadID)
+	cm.Stats = x.Stats
+	return cm, err
+}
+
+// MultiChat2 returns a threaded ChatMessage from given Messages (not ChatMessages like [E.MultiChat])
+// (with 'from' as [E.From] in 'thread' [E.ThreadID])
+//
+// For ChatMessages input see [E.MultiChat]
+//
+// Like all [E] methods, uses stream mode with /v1/chat/completions endpoint.
+func (e E) MultiChat2(ctx context.Context, messages Messages, think any) (ChatMessage, error) {
+	x, err := e.Get(ctx, messages, think)
+	cm := *x.Message.ToThreadMessage(e.From, e.ThreadID)
+	cm.Stats = x.Stats
+	return cm, err
+}

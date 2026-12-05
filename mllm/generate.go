@@ -28,7 +28,7 @@ func (e *E) fixup() {
 	}
 }
 
-// Stream with handlers(only) or to [E.Writer], calls [E.Do]
+// Stream with handlers(only) or to [E.Writer], calls [ChatRequest.Do]
 //
 // Like all [E] methods, uses stream mode with /v1/chat/completions endpoint.
 func (e E) Stream(ctx context.Context, messages []Message, think any, handlers ...StreamHandler) error {
@@ -52,50 +52,13 @@ func (e E) Stream(ctx context.Context, messages []Message, think any, handlers .
 			return Errorf("%w", err)
 		}
 	}
-	streamerr := Stream(ctx, *creq, e.Do, handlers...)
+	streamerr := creq.Do(ctx, e, handlers...)
 	if e.PostRequest != nil {
 		if err := e.PostRequest(id, streamerr); err != nil {
 			streamerr = errors.Join(streamerr, Errorf("%w", err))
 		}
 	}
 	return streamerr
-}
-
-func Stream(ctx context.Context, creq ChatRequest,
-	streamFunc func(ctx context.Context, creq ChatRequest, handlers ...StreamHandler) error,
-	handlers ...StreamHandler,
-) error {
-	if err := streamFunc(ctx, creq, handlers...); err != nil {
-		return Errorf("%w", err)
-	}
-	return nil
-}
-
-// MultiChat returns a threaded ChatMessage from given ChatMessages (not Messages like [E.MultiChat2])
-// (with 'from' as [E.From] in 'thread' [E.ThreadID])
-//
-// For Messages input see [E.MultiChat2]
-//
-// Like all [E] methods, uses stream mode with /v1/chat/completions endpoint.
-func (e E) MultiChat(ctx context.Context, messages ChatMessages, think any) (ChatMessage, error) {
-	x, err := e.Get(ctx, messages.ToMessages(), think)
-	// still make empty chat message to hold the usage if any
-	cm := *x.Message.ToThreadMessage(e.From, e.ThreadID)
-	cm.Stats = x.Stats
-	return cm, err
-}
-
-// MultiChat2 returns a threaded ChatMessage from given Messages (not ChatMessages like [E.MultiChat])
-// (with 'from' as [E.From] in 'thread' [E.ThreadID])
-//
-// For ChatMessages input see [E.MultiChat]
-//
-// Like all [E] methods, uses stream mode with /v1/chat/completions endpoint.
-func (e E) MultiChat2(ctx context.Context, messages Messages, think any) (ChatMessage, error) {
-	x, err := e.Get(ctx, messages, think)
-	cm := *x.Message.ToThreadMessage(e.From, e.ThreadID)
-	cm.Stats = x.Stats
-	return cm, err
 }
 
 // GetMessage is [E.Get] but only message.
@@ -191,6 +154,14 @@ func (e E) GenerateText(ctx context.Context, s string, handlers ...StreamHandler
 		KeepAlive: DefaultKeepAlive,
 		Options:   e.Options,
 	}
+	if err := greq.Do(ctx, e, handlers...); err != nil {
+		return Errorf("%w", err)
+	}
+	return nil
+}
+
+// Do uses e.request, e.Client, and e.Headers to send request, then ReadGenStream to read/handle the response.
+func (greq GenerateRequest) Do(ctx context.Context, e E, handlers ...StreamHandler) error {
 	js, err := json.Marshal(greq)
 	if err != nil {
 		return Errorf("%w", err)
