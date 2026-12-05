@@ -105,7 +105,7 @@ func main() {
 
 	// NEW: set up a StreamHandler to print out (no default anymore)
 	streamer := mllm.NewHandlerOut(os.Stdout, thinker, to, uo,
-		mllm.Defaults.DefaultThinkPre, mllm.Defaults.DefaultThinkPost)
+		mllm.Defaults.ThinkPre, mllm.Defaults.ThinkPost)
 	client.Handlers = append(client.Handlers, streamer)
 
 	ctx := context.TODO()
@@ -175,8 +175,8 @@ func detectColorThink() {
 	if os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "" {
 		g := "\x1b[90m"
 		r := "\x1b[0m"
-		mllm.Defaults.DefaultThinkPre = g
-		mllm.Defaults.DefaultThinkPost = r
+		mllm.Defaults.ThinkPre = g
+		mllm.Defaults.ThinkPost = r
 		mllm.Defaults.ThinkNewline = true
 	}
 }

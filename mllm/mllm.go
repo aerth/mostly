@@ -104,8 +104,8 @@ var (
 //
 // TODO: shrink
 var Defaults = struct {
-	DefaultThinkPre         string
-	DefaultThinkPost        string
+	ThinkPre                string
+	ThinkPost               string
 	HideThink               bool
 	HideToolCalls           bool
 	HideUsageStats          bool
@@ -122,8 +122,8 @@ var Defaults = struct {
 	ForcePath               bool
 	ThinkNewline            bool // For [NewHandlerOut]. Should stay false if [DefaultThinkPost] has new line
 }{
-	DefaultThinkPre:  "Thinking:\n",            // for default printer
-	DefaultThinkPost: "\n... done thinking.\n", // for default printer
+	ThinkPre:  "Thinking:\n",            // for default printer
+	ThinkPost: "\n... done thinking.\n", // for default printer
 
 	ThinkRequestType:        false, // if think should be wrapped in `{"effort": v}`
 	StopAtFirstHandlerError: true,  // if frame should stop processing at first error, or send the frame to all handlers
@@ -573,15 +573,15 @@ func bytesEqual[T ~[]byte](a, b T) bool {
 
 // StderrHandler plain 🍔
 func StderrHandler(cr ChatResponse) error {
-	return NewHandlerOut(os.Stderr, os.Stderr, os.Stderr, os.Stderr, Defaults.DefaultThinkPre, Defaults.DefaultThinkPost).HandleChat(cr)
+	return NewHandlerOut(os.Stderr, os.Stderr, os.Stderr, os.Stderr, Defaults.ThinkPre, Defaults.ThinkPost).HandleChat(cr)
 }
 
 // StdoutHandler plain 🍔
 func StdoutHandler(cr ChatResponse) error {
-	return NewHandlerOut(os.Stdout, os.Stdout, os.Stdout, os.Stdout, Defaults.DefaultThinkPre, Defaults.DefaultThinkPost).HandleChat(cr)
+	return NewHandlerOut(os.Stdout, os.Stdout, os.Stdout, os.Stdout, Defaults.ThinkPre, Defaults.ThinkPost).HandleChat(cr)
 }
 
-var Print = NewHandlerOut(os.Stdout, os.Stderr, os.Stderr, os.Stderr, Defaults.DefaultThinkPre, Defaults.DefaultThinkPost).HandleChat
+var Print = NewHandlerOut(os.Stdout, os.Stderr, os.Stderr, os.Stderr, Defaults.ThinkPre, Defaults.ThinkPost).HandleChat
 
 var envreloaded bool
 

@@ -27,8 +27,8 @@ func main() {
 	if os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "" {
 		g := "\x1b[90m"
 		r := "\x1b[0m"
-		mllm.Defaults.DefaultThinkPre = g
-		mllm.Defaults.DefaultThinkPost = r
+		mllm.Defaults.ThinkPre = g
+		mllm.Defaults.ThinkPost = r
 	}
 
 	thinker := io.Writer(os.Stderr)
@@ -43,7 +43,7 @@ func main() {
 	}
 	streamer := mllm.NewHandlerOut(os.Stdout,
 		thinker, io.Discard,
-		os.Stderr, mllm.Defaults.DefaultThinkPre, mllm.Defaults.DefaultThinkPost)
+		os.Stderr, mllm.Defaults.ThinkPre, mllm.Defaults.ThinkPost)
 	client := mllm.Default()
 	client = mllm.E{
 		Host:         client.Host,    // LLM_HOST
