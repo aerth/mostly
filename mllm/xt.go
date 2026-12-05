@@ -16,16 +16,20 @@ import (
 type ChatMessage struct {
 	MessageID uuid.UUID `gorm:"type:uuid;uniqueKey;default:null;" json:"message_id,omitempty"` // MessageID is unique identifier for this message
 	Message             // Base Message
-	From      string    `json:"from,omitempty" gorm:"default:null"`             // The name of user/bot who created this message
-	CreatedAt time.Time `json:"created_at"`                                     // Created or received at
-	Thread    uuid.UUID `json:"thread,omitempty" gorm:"type:uuid;default:null"` // Conversation thread this message belongs to
 
-	Aux any `json:"-" gorm:"-"` // for non-messages, unused by mllm package
+	// The name of user/bot who created this message
+	From string `json:"from,omitempty" gorm:"default:null"`
+	// Created or received at. Primary 'sort' for now
+	CreatedAt time.Time `json:"created_at"`
+	// Conversation thread this message belongs to
+	Thread uuid.UUID `json:"thread,omitempty" gorm:"type:uuid;default:null"`
+	// for non-message interweaved in convo, unused by mllm package
+	Aux any `json:"-" gorm:"-"`
 	Stats
 }
 
 func (m *ChatMessage) HandleChat(cr ChatResponse) error {
-	m.Message = m.Message.Add(cr.Message)
+	m.Message = m.Add(cr.Message)
 	if cr.Usage != nil && cr.Timings != nil {
 		m.Stats = NewStats(cr.Usage, cr.Timings)
 	} else if cr.Usage != nil {
@@ -36,13 +40,42 @@ func (m *ChatMessage) HandleChat(cr ChatResponse) error {
 	return nil
 }
 
+// ChatMessageWithID like [ChatMessage] but with numberic ID for database
 type ChatMessageWithID struct {
 	ID uint `json:"-" gorm:"primaryKey"` // TODO: cant json id here for [Message2.ToolCallID2] llama.cpp
 	ChatMessage
 }
 
+// ChatMessagesWithID like [ChatMessages] but with numberic IDs for database
+type ChatMessagesWithID []ChatMessageWithID
+
+// ToChatMessages suitable for ToChatMessages().ToMessages()
+func (c ChatMessagesWithID) ToChatMessages() ChatMessages {
+	a := make(ChatMessages, len(c))
+	for i := range c {
+		a[i] = c[i].ChatMessage
+	}
+	return a
+}
+
 // ChatMessages like [Messages] but with additional metadata (multiple multi-participant conversations)
 type ChatMessages []ChatMessage
+
+// WithoutAux returns a copy of cm without any Aux messages
+func (cm ChatMessages) WithoutAux() ChatMessages {
+	return slices.DeleteFunc(slices.Clone(cm), func(cm ChatMessage) bool {
+		return cm.Aux != nil
+	})
+}
+
+// ToMessages may contain empty messages, use WithoutAux() first.
+func (cm ChatMessages) ToMessages() Messages {
+	a := make(Messages, len(cm))
+	for i := range cm {
+		a[i] = cm[i].Message
+	}
+	return a
+}
 
 func (cm ChatMessages) Roles() []string {
 	roles := make([]string, len(cm))
@@ -54,54 +87,38 @@ func (cm ChatMessages) Roles() []string {
 
 // ToChatMessage with DefaultThread, new MessageID, new timestamp.
 //
-// Should be called ONCE immediately after stream is finished.
+// Should be called ONCE per message immediately after stream is finished.
+// (otherwise MessageID,timestamp will be different)
 func (m Message) ToChatMessage(from string) *ChatMessage {
 	return NewChatMessage(m, from, DefaultThread)
 }
 
-// NewChatMessage from (see also [Message.ToChatMessage])
-func NewChatMessage(m Message, from string, thread uuid.UUID) *ChatMessage {
-	m2 := &ChatMessage{
-		MessageID: uuid.New(),
-		Message:   m,
-		From:      from,
-		CreatedAt: time.Now().Truncate(time.Millisecond),
-		Thread:    thread,
-		Aux:       nil,
-	}
-	return m2
-}
-
+// ToThreadMessage with new MessageID, new timestamp.
+//
+// Should be called ONCE per message immediately after stream is finished.
+// (otherwise MessageID,timestamp will be different)
 func (m Message) ToThreadMessage(from string, thread uuid.UUID) *ChatMessage {
 	m2 := m.ToChatMessage(from)
 	m2.Thread = thread
 	return m2
 }
 
-func (m ChatMessage) Add(m2 ChatMessage) ChatMessage {
-	if m.MessageID == uuid.Nil() {
-		m.MessageID = m2.MessageID
+// NewChatMessage see also [Message.ToChatMessage]
+// ToThreadMessage with DefaultThread, new MessageID, new timestamp.
+//
+// Should be called ONCE per message immediately after stream is finished.
+// (otherwise MessageID,timestamp will be different)
+func NewChatMessage(m Message, from string, thread uuid.UUID) *ChatMessage {
+	m2 := &ChatMessage{
+		Message:   m,
+		From:      from,
+		Thread:    thread,
+		MessageID: uuid.New(),
+		CreatedAt: time.Now().UTC(),
+		Aux:       nil,
+		Stats:     Stats{},
 	}
-	m.Message = m.Message.Add(m2.Message)
-	if m.From == "" {
-		m.From = m2.From
-	}
-	if !m2.CreatedAt.IsZero() {
-		m.CreatedAt = m2.CreatedAt
-	}
-	if m.Thread == uuid.Nil() {
-		m.Thread = m2.Thread
-	}
-	if m2.Aux != nil {
-		m.Aux = m2.Aux
-	}
-	if m2.Usage != nil {
-		m.Usage = m2.Usage
-	}
-	if m2.Timings != nil {
-		m.Timings = m2.Timings
-	}
-	return m
+	return m2
 }
 
 func (cm ChatMessages) TopP() *ChatMessage {
@@ -166,14 +183,6 @@ func (cm ChatMessages) TopN(n int) ChatMessages {
 		return cm
 	}
 	return cm[l-n:]
-}
-
-func (cm ChatMessages) ToMessages() Messages {
-	a := make(Messages, len(cm))
-	for i := range cm {
-		a[i] = cm[i].Message
-	}
-	return a
 }
 
 // ChatMessageFormatter may skip a message by returning false

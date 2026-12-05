@@ -36,16 +36,16 @@ type E struct {
 
 	// optional
 
-	Client       *http.Client                     `json:"-"` // custom http client (optional)
-	Headers      map[string]string                `json:"-"` // custom headers (optional)
-	Tools        []json.Marshaler                 // The tool specs to send to LLM API. Bring your own tools (optional)
-	Options      *Options                         // Options (optional) added to each NewRequest
-	StreamWriter W1                               `json:"-" gorm:"-"` // for Get and other funcs that use [E.Get]
-	PreRequest   func(request *ChatRequest) error `json:"-"`          // PreRequest modifier hook
-	PostRequest  func(request *ChatRequest) error `json:"-"`          // PreRequest modifier hook
-	Handlers     []StreamHandler                  `json:"-"`          // Handlers **added** to all requests
-	From         string                           // From for new ChatMessages, used by [E.MultiChat], [E.MultiChat2] for multi-participants
-	ThreadID     uuid.UUID                        // ThreadID used for new ChatMessages, used by [E.MultiChat], [E.MultiChat2] for multi-participants
+	Client       *http.Client                                   `json:"-"` // custom http client (optional)
+	Headers      map[string]string                              `json:"-"` // custom headers (optional)
+	Tools        []json.Marshaler                               // The tool specs to send to LLM API. Bring your own tools (optional)
+	Options      *Options                                       // Options (optional) added to each NewRequest
+	StreamWriter W1                                             `json:"-" gorm:"-"` // for Get and other funcs that use [E.Get]
+	PreRequest   func(id uuid.UUID, request *ChatRequest) error `json:"-"`          // ChatRequest modifier hook (in [E.Stream] before [Stream])
+	PostRequest  func(id uuid.UUID, err error) error            `json:"-"`          // Post-Stream func called with err returned from [Stream] in [E.Stream]
+	Handlers     []StreamHandler                                `json:"-"`          // Handlers **added** to all requests
+	From         string                                         // From for new ChatMessages, used by [E.MultiChat], [E.MultiChat2] for multi-participants
+	ThreadID     uuid.UUID                                      // ThreadID used for new ChatMessages, used by [E.MultiChat], [E.MultiChat2] for multi-participants
 }
 
 func ToMarshalers(v ...json.Marshaler) []json.Marshaler {
@@ -95,24 +95,52 @@ func (c StreamHandler) HandleChat(cr ChatResponse) error {
 
 var (
 	ErrNoLines = errors.New("no lines read")
-	ErrNoConvo = errors.New("no messages in conversation")
+	ErrNoConvo = errors.New(`no messages in conversation, did you mean to call: E.GenerateText(ctx, "") to load a model?`)
 )
 
-var (
-	DefaultThinkPre  = "\nThinking:\n"          // for default printer
-	DefaultThinkPost = "\n... done thinking.\n" // for default printer
+// Defaults is a global set of configuration options
+//
+// Example usage:
+//
+//	defaults := &mllm.Defaults
+//	defaults.HideThink = true
+//	defaults.HideToolCalls = true
+//
+// TODO: shrink
+var Defaults = struct {
+	DefaultThinkPre         string
+	DefaultThinkPost        string
+	HideThink               bool
+	HideToolCalls           bool
+	HideUsageStats          bool
+	TruncateLogToolOutChars int
+	DebugLLMRead            bool
+	DebugLLM2               bool
+	DebugLLM                bool
+	Quiet                   bool
+	ThinkRequestType        bool   // if think should be wrapped in `{"effort": v}`
+	StopAtFirstHandlerError bool   // if frame should stop processing at first error, or send the frame to all handlers
+	DefaultModel            string // --model flag
+	DefaultHost             string // --host flag
+	DefaultHTTPClient       *http.Client
+	ForcePath               bool
+	ThinkNewline            bool // For [NewHandlerOut]. Should stay false if [DefaultThinkPost] has new line
+}{
+	DefaultThinkPre:  "Thinking:\n",            // for default printer
+	DefaultThinkPost: "\n... done thinking.\n", // for default printer
 
-	ThinkRequestType        = false // if think should be wrapped in `{"effort": v}`
-	StopAtFirstHandlerError = true  // if frame should stop processing at first error, or send the frame to all handlers
-	HideThink               = false // for default printer [NewHandlerOut]
-	HideToolCalls           = false // for default printer
-	HideUsageStats          = false // for default printer
-	TruncateLogToolOutChars = -1
-	DebugLLMRead            = os.Getenv("MLLM_DEBUG_READ") == "1"
-	DebugLLM2               = os.Getenv("DEBUG_LLM") == "2"
-	DebugLLM                = os.Getenv("DEBUG_LLM") == "1" || DebugLLM2
-	Quiet                   = false // quiet the debug
-)
+	ThinkRequestType:        false, // if think should be wrapped in `{"effort": v}`
+	StopAtFirstHandlerError: true,  // if frame should stop processing at first error, or send the frame to all handlers
+	HideThink:               false, // for default printer [NewHandlerOut]
+	HideToolCalls:           false, // for default printer
+	HideUsageStats:          false, // for default printer
+	TruncateLogToolOutChars: -1,
+	DebugLLMRead:            os.Getenv("MLLM_DEBUG_READ") == "1",
+	DebugLLM2:               os.Getenv("LLM_DEBUG") == "2" || os.Getenv("MLLM_DEBUG") == "2",
+	DebugLLM:                os.Getenv("LLM_DEBUG") == "1" || os.Getenv("MLLM_DEBUG") == "1",
+	Quiet:                   false, // quiet the debug
+
+}
 
 // envs for mllm defaults, order subject to change
 var (
@@ -133,18 +161,22 @@ func firstEnv(k []string) string {
 
 // NewEndpoint reads env and returns a new reusable Endpoint
 //
-// # Customize by replacing [Default]
+// nil options will be replaced with a new copy of [DefaultOptions] which is modified by [Flags] and main.
+//
+// nil tools are not replaced.
+//
+// Customize by replacing [Default]
 //
 // See [E.StreamBG] or [E.Stream] or [E.Get]
 func NewEndpoint(options *Options, tools []json.Marshaler) E {
 	if options == nil {
 		options = new(DefaultOptions)
 
-		// negative temperature to use model default
+		// negative temperature to use model default (--temperature -1 overrides default 1.0)
 		if options.Temperature != nil && *options.Temperature < 0 {
 			options.Temperature = nil
 		}
-		if DebugLLM2 { // dont override param
+		if Defaults.DebugLLM2 { // dont override param
 			options.Debug = 2
 		}
 	}
@@ -155,7 +187,7 @@ func NewEndpoint(options *Options, tools []json.Marshaler) E {
 		u, _ := url.Parse(host)
 		if u != nil {
 			hostURL = *u
-			if !ForcePath && (hostURL.Path == "" || hostURL.Path == "/") {
+			if !Defaults.ForcePath && (hostURL.Path == "" || hostURL.Path == "/") {
 				hostURL.Path = "/v1/chat/completions"
 			}
 		} else {
@@ -169,9 +201,9 @@ func NewEndpoint(options *Options, tools []json.Marshaler) E {
 			"Authorization": "Bearer " + k,
 		}
 	}
-	return E{
+	e := E{
 		Host: hostURL, Model: model,
-		Client:       DefaultHTTPClient,
+		Client:       Defaults.DefaultHTTPClient,
 		Options:      options,
 		Tools:        tools,
 		StreamWriter: W1{}, // empty streamwriter, no output
@@ -180,6 +212,8 @@ func NewEndpoint(options *Options, tools []json.Marshaler) E {
 		ThreadID:     DefaultThread,
 		From:         DefaultFrom,
 	}
+	e.fixup()
+	return e
 }
 
 func (e E) WithoutTools() E {
@@ -233,7 +267,7 @@ func (t Think) MarshalJSON() ([]byte, error) {
 	} else if _, ok := tv.(string); !ok {
 		return nil, fmt.Errorf("unknown think type %T", t.Value)
 	}
-	if ThinkRequestType {
+	if Defaults.ThinkRequestType {
 		return json.Marshal(map[string]any{"effort": tv})
 	} else {
 		return json.Marshal(tv)
@@ -303,7 +337,8 @@ type Usage struct {
 type Choice struct {
 	Index        int     `json:"index"`
 	FinishReason *string `json:"finish_reason,omitempty"`
-	Delta        Message `json:"delta"`
+	Delta        Message `json:"delta"`          // for chat
+	Text         string  `json:"text,omitempty"` // for gen
 }
 
 // Stats has [Stats.String]
@@ -543,15 +578,17 @@ func bytesEqual[T ~[]byte](a, b T) bool {
 
 // StderrHandler plain 🍔
 func StderrHandler(cr ChatResponse) error {
-	return NewHandlerOut(os.Stderr, os.Stderr, os.Stderr, os.Stderr, DefaultThinkPre, DefaultThinkPost).HandleChat(cr)
+	return NewHandlerOut(os.Stderr, os.Stderr, os.Stderr, os.Stderr, Defaults.DefaultThinkPre, Defaults.DefaultThinkPost).HandleChat(cr)
 }
 
 // StdoutHandler plain 🍔
 func StdoutHandler(cr ChatResponse) error {
-	return NewHandlerOut(os.Stdout, os.Stdout, os.Stdout, os.Stdout, DefaultThinkPre, DefaultThinkPost).HandleChat(cr)
+	return NewHandlerOut(os.Stdout, os.Stdout, os.Stdout, os.Stdout, Defaults.DefaultThinkPre, Defaults.DefaultThinkPost).HandleChat(cr)
 }
 
-var Print = NewHandlerOut(os.Stdout, os.Stderr, os.Stderr, os.Stderr, DefaultThinkPre, DefaultThinkPost).HandleChat
+var Print = NewHandlerOut(os.Stdout, os.Stderr, os.Stderr, os.Stderr, Defaults.DefaultThinkPre, Defaults.DefaultThinkPost).HandleChat
+
+var envreloaded bool
 
 // NewHandlerOut plain 🍔
 // is a stateful closure for printing **a single assistant message**
@@ -561,19 +598,25 @@ func NewHandlerOut(w, tw, to, uo io.Writer, thinkpre string, thinkpost string) S
 	if w == nil {
 		w = io.Discard
 	}
-	hidethink := HideThink
+	hidethink := Defaults.HideThink
 	if !hidethink && tw == nil {
 		slog.Warn("had to copy tw from w, set mllm.HideThink or add a ThinkWriter to prevent this warning")
 		tw = w // TODO: make hidethink true if no ThinkWriter
 	}
-	hidetools := HideToolCalls || to == nil
-	hidestats := uo == nil
+	hidecalls := Defaults.HideToolCalls || to == nil
+	hidestats := Defaults.HideUsageStats || uo == nil
 	wroteC := false
 	wroteT := false
 	_ = wroteT
 	inreason := false
 	var calls []json.RawMessage // gathers and waits for Done
 	return func(cr ChatResponse) error {
+		if !envreloaded { // in case of dot-env. TODO: lazy NewHandlerOut for Print,StderrHandler,StdoutHandler etc, remove this
+			envreloaded = true
+			hidecalls = Defaults.HideToolCalls || to == nil
+			hidestats = Defaults.HideUsageStats || uo == nil
+		}
+
 		msg := cr.Message
 		content := msg.Content
 		think := msg.Reasoning
@@ -592,7 +635,7 @@ func NewHandlerOut(w, tw, to, uo io.Writer, thinkpre string, thinkpost string) S
 			if inreason {
 				inreason = false
 				_, _ = fmt.Fprint(tw, thinkpost)
-				if ThinkNewline {
+				if Defaults.ThinkNewline {
 					_, _ = fmt.Fprint(tw, "\n")
 				}
 				fflush(tw)
@@ -604,12 +647,12 @@ func NewHandlerOut(w, tw, to, uo io.Writer, thinkpre string, thinkpost string) S
 			wroteC = done && !strings.HasSuffix(content, "\n")
 
 		}
-		if !hidetools && len(cr.Message.ToolCalls) != 0 {
+		if !hidecalls && len(cr.Message.ToolCalls) != 0 {
 			calls = append(calls, cr.Message.ToolCalls...)
 		}
 		if done && wroteT && inreason { // maybe toolcall, could be 'cancelled' or other done with no content TODO: check done reason
 			_, _ = fmt.Fprint(tw, thinkpost)
-			if ThinkNewline {
+			if Defaults.ThinkNewline {
 				_, _ = fmt.Fprint(tw, "\n")
 			}
 			fflush(tw)
@@ -618,7 +661,7 @@ func NewHandlerOut(w, tw, to, uo io.Writer, thinkpre string, thinkpost string) S
 		}
 
 		if done && len(calls) != 0 {
-			if !hidetools && len(calls) != 0 && ToolCallFormatter != nil && to != nil {
+			if !hidecalls && len(calls) != 0 && ToolCallFormatter != nil && to != nil {
 				for i := range calls {
 					_ = ToolCallFormatter(to, calls[i]) // tool calls have "index" field already
 					fflush(to)
@@ -722,7 +765,7 @@ func (e E) NewRequest(messages []Message, think any) *ChatRequest {
 }
 
 // Do sends a [ChatRequest] and streams response in [E.Read]
-func (e E) Do(ctx context.Context, creq ChatRequest, handlers []StreamHandler) error {
+func (e E) Do(ctx context.Context, creq ChatRequest, handlers ...StreamHandler) error {
 	if len(handlers) == 0 && !e.StreamWriter.IsEmpty() {
 		handlers = []StreamHandler{e.StreamWriter.New()}
 	}
@@ -759,7 +802,7 @@ func (e E) Do(ctx context.Context, creq ChatRequest, handlers []StreamHandler) e
 
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(resp.Body)
-		return Errorf("unexpected status code: %d %s", resp.StatusCode, string(b))
+		return Errorf("unexpected status code: %d (%s) %s", resp.StatusCode, resp.Status, string(b))
 	}
 
 	var copybuf bytes.Buffer
@@ -770,7 +813,7 @@ func (e E) Do(ctx context.Context, creq ChatRequest, handlers []StreamHandler) e
 		return Errorf("read cancelled: %w", err)
 	}
 	if err != nil {
-		if !Quiet {
+		if !Defaults.Quiet {
 			if e.Options == nil || e.Options.Debug < 2 { // request body was already printed
 				Slog().Warn("sent request body", "js", json.RawMessage(bodyBytes))
 			}
@@ -851,11 +894,10 @@ func (m *minireader) ReadStreamFrame(line []byte, handlers []StreamHandler, chun
 		trimmedLine = bytes.TrimSpace(post)
 		m.modeP1 = true
 	}
-
 	if len(trimmedLine) == 0 {
 		return nil
 	}
-	if DebugLLMRead {
+	if Defaults.DebugLLMRead {
 		Slog().Debug("mllm.ReadStreamFrame", "trimmed", string(trimmedLine))
 	}
 	if post, ok := bytes.CutPrefix(trimmedLine, []byte("[DONE]")); ok {
@@ -945,7 +987,7 @@ func (m *minireader) ReadStreamFrame(line []byte, handlers []StreamHandler, chun
 		chunk.Message.PendingToolCalls = nil
 	}
 
-	if chunk.Stats != (Stats{}) {
+	if chunk.Stats.Usage != nil || chunk.Stats.Timings != nil {
 		m.Stats = NewStats(chunk.Usage, chunk.Timings) // collect stats. cr.Done was previous frame
 	}
 
@@ -975,7 +1017,7 @@ func runHandlers(chunk ChatResponse, handlers ...StreamHandler) error {
 	var errs error
 	for i, handler := range handlers {
 		if err := handler(chunk); err != nil {
-			if StopAtFirstHandlerError {
+			if Defaults.StopAtFirstHandlerError {
 				return Errorf("%w", err)
 			}
 			errs = errors.Join(errs, Errorf("handler %d/%d: %w", i+1, len(handlers), err))
@@ -1067,20 +1109,10 @@ func chunkCollectCall(choice *Choice) ([]Call[string], error) {
 	return a, nil
 }
 
-func (e *E) ValidateConfig(think any) error {
+func (e E) ValidateConfig(think any) error {
 	var errs error
 	if e.Model == "" {
-		e.Model = DefaultModel
-	}
-	if e.Model == "" {
 		errs = errors.Join(errs, fmt.Errorf("missing LLM_MODEL"))
-	}
-	if (e.Host.Scheme == "" || e.Host.Host == "") && DefaultHost != "" {
-		u, err := url.Parse(DefaultHost)
-		if err != nil {
-			return err
-		}
-		e.Host = *u
 	}
 	if e.Host.Scheme == "" || e.Host.Host == "" {
 		errs = errors.Join(errs, fmt.Errorf("missing LLM_HOST"))

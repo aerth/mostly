@@ -7,7 +7,7 @@ type lMessage struct {
 	Model             string     `json:"model"`
 	SystemFingerprint string     `json:"system_fingerprint"`
 	Object            string     `json:"object"`
-	Timings           lTimings   `json:"timings"`
+	Timings           Timings    `json:"timings"`
 }
 
 var _ = lMessage{} // TODO: remove

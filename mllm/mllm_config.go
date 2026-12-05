@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"flag"
 	"log/slog"
-	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -32,30 +31,24 @@ var ThreadHasher = func(v string) uuid.UUID {
 	return id
 }
 
-// DefaultKeepAlive used in [E.NewRequest]
+// DefaultKeepAlive used in [E.NewRequest] and [E.GenerateText]
 //
 // Ollama users can set -1
-var DefaultKeepAlive = 0
+var DefaultKeepAlive = -1
 
-var NoLogFlags bool
+var NoLogFlags bool // NoLogFlags can be set to true to disable -v and -q flags
 
 // DefaultThread for all [Message.ToChatMessage] calls.
 //
 // Applications may use this for chat rooms, conversations, etc
 var DefaultThread = uuid.Nil()
 
-var (
-	DefaultOptions = Options{
-		Temperature:   new(1.0),
-		Seed:          -1,
-		StreamOptions: map[string]any{"include_usage": true},
-	}
-	DefaultModel      string // --model flag
-	DefaultHost       string // --host flag
-	DefaultHTTPClient *http.Client
-	ForcePath         = false
-	ThinkNewline      = true // For [NewHandlerOut]. Should stay false if [DefaultThinkPost] has new line
-)
+var DefaultOptions = Options{
+	Temperature:   new(1.0),
+	Seed:          -1,
+	StreamOptions: map[string]any{"include_usage": true},
+}
+var _ = Defaults
 
 // ToolCallFormatter formats a tool call for call log
 //
@@ -68,7 +61,7 @@ var (
 // (bot name used in MultiChat, MultiChat2)
 var DefaultFrom string
 
-// Default creates a new reusable LLM endpoint from env using [NewEndpoint] with no tools no options.
+// Default creates a new reusable LLM client (from env) using [NewEndpoint] with DefaultOptions and no tools.
 var Default = func() E {
 	e := NewEndpoint(nil, nil)
 	return e
@@ -100,7 +93,12 @@ var EmbedOptions = struct {
 // Untested
 var DefaultEmbedOptions map[string]any // nil
 
-// ThreadFlag name can be renamed if collision with other flag name. If empty, it will not be used at all.
+// ThreadFlag (flag name) can be renamed if collision with other flag name in your app.
+// If empty, it will not be used in [Flags]
+//
+// Default is "thread" which creates flag --thread <uuid>
+//
+// Some likely options are "convo" or "thread-id".
 var ThreadFlag = "thread"
 
 var threadFlagFn = func(s string) error {
@@ -115,13 +113,19 @@ var threadFlagFn = func(s string) error {
 	return nil
 }
 
+// FlagsBasic are more unlikely to collide with other flags than [Flags]
+func FlagsBasic() {
+	flag.IntVar(&DefaultOptions.NumCtx, "llm-ctx", DefaultOptions.NumCtx, "llm num_ctx (0 does not send to api)")
+	flag.IntVar(&DefaultKeepAlive, "keep-alive", DefaultKeepAlive, "keep-alive (default 0 does not send to api, use -1 for infinite)")
+	flag.Int64Var(&DefaultOptions.Seed, "llm-seed", DefaultOptions.Seed, "llm seed if necessary (0 does not send to api. omitted or -1 is likely 'random')")
+	flag.Float64Var(DefaultOptions.Temperature, "temperature", *DefaultOptions.Temperature, "temperature, negative will use model default")
+	flag.StringVar(&Defaults.DefaultModel, "model", Defaults.DefaultModel, "model (ONLY if no env var)")
+	flag.StringVar(&Defaults.DefaultHost, "host", Defaults.DefaultHost, "host URL (ONLY if no env var)")
+}
+
 // Flags useful for programs to use, but not necessary. If -v or -q are already flags, set [NoLogFlags] to true.
 func Flags() {
-	flag.IntVar(&DefaultOptions.NumCtx, "llm-ctx", DefaultOptions.NumCtx, "llm num_ctx (0 does not send to api)")
-	flag.Int64Var(&DefaultOptions.Seed, "llm-seed", DefaultOptions.Seed, "llm seed if necessary (0 does not send to api)")
-	flag.Float64Var(DefaultOptions.Temperature, "temperature", *DefaultOptions.Temperature, "temperature, negative will use model default")
-	flag.StringVar(&DefaultModel, "model", DefaultModel, "model (ONLY if no env var)")
-	flag.StringVar(&DefaultHost, "host", DefaultHost, "host URL (ONLY if no env var)")
+	FlagsBasic()
 	if ThreadFlag != "" {
 		flag.Func(ThreadFlag, "conversation thread ID (if applicable)", threadFlagFn)
 	}

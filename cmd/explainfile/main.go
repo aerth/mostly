@@ -49,8 +49,10 @@ var readfile = mllm.Tool{
 
 func main() {
 	log.SetFlags(0)
+	// example: set up colorized thinking (reasoning)
+	detectColorThink() // may modify mllm.DefaultThinkPre and mllm.DefaultThinkPost
 	think := "none"
-	flag.BoolVar(&mllm.HideToolCalls, "q", mllm.HideToolCalls, "hide tool calls")
+	flag.BoolVar(&mllm.Defaults.HideToolCalls, "q", mllm.Defaults.HideToolCalls, "hide tool calls")
 	flag.StringVar(&think, "think", think, "think value (none,low,medium,high,xhigh)")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
@@ -94,8 +96,7 @@ func main() {
 		{Role: "user", Content: "Read and explain the file. No markdown, No fluff. Filename: " + filename},
 	}
 
-	// example: set up colorized thinking (reasoning) stream to fd 3 (if 3> detected)
-	detectColorThink()       // may modify mllm.DefaultThinkPre and mllm.DefaultThinkPost
+	// stream to fd 3 (if 3> detected)
 	thinker := getThinkOut() // os.Stderr or fd 3
 
 	// example: ..and tool calls (json) to fd 4 (if 4> detected)
@@ -104,7 +105,7 @@ func main() {
 
 	// NEW: set up a StreamHandler to print out (no default anymore)
 	streamer := mllm.NewHandlerOut(os.Stdout, thinker, to, uo,
-		mllm.DefaultThinkPre, mllm.DefaultThinkPost)
+		mllm.Defaults.DefaultThinkPre, mllm.Defaults.DefaultThinkPost)
 	client.Handlers = append(client.Handlers, streamer)
 
 	ctx := context.TODO()
@@ -174,9 +175,9 @@ func detectColorThink() {
 	if os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "" {
 		g := "\x1b[90m"
 		r := "\x1b[0m"
-		mllm.DefaultThinkPre = g
-		mllm.DefaultThinkPost = r
-		mllm.ThinkNewline = true
+		mllm.Defaults.DefaultThinkPre = g
+		mllm.Defaults.DefaultThinkPost = r
+		mllm.Defaults.ThinkNewline = true
 	}
 }
 
