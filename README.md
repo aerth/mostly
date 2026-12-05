@@ -45,8 +45,8 @@ Cancellable Channel Context [superchan](./superchan/)
  		syscall.SIGINT, syscall.SIGHUP, syscall.SIGTERM).(*superchan.Superchan[os.Signal])
 
  	_ context.CancelCauseFunc = mainctx.Cancel
-    _ context.Context = mainctx
-    _ context.Context = mainctx.Context // to pass only the ctx not a canceller
+ 	_ context.Context         = mainctx
+ 	_ context.Context         = mainctx.Context // to pass only the ctx not a canceller
  )
 
 ```
@@ -70,31 +70,57 @@ Cancellable Channel Context [superchan](./superchan/)
 
 [tiny ai client](https://github.com/aerth/mostly/tree/master/mllm) for llm and embeddings
 
-Works with llama.cpp and ollama, using `/v1/chat/completions` endpoint. The `Default` function loads a new client from environment (`LLM_MODEL`, `LLM_HOST`, `LLM_API_KEY`)
+Works with llama.cpp and ollama (and others) using `/v1/chat/completions` endpoint.
+The `Default` function loads a new client from environment (`LLM_MODEL`, `LLM_HOST`, `LLM_API_KEY`)
+The `mllm` library contains the primitives to build agents and other AI-powered applications.
 
-Create a StreamHandler to process streaming-llm responses.
+The "stream" output of the LLM is central to `mllm` package, and each frame is handled by your `StreamHandler` functions. Create `StreamHandler` functions to process the stream, by either printing or gathering the output, or both. See [package documentation](https://github.com/aerth/mostly/tree/master/mllm) for more details.
 
 ```go
-package main
-
 import (
 	"context"
+	"fmt"
 
 	"github.com/aerth/mostly/mllm"
+	"github.com/aerth/mostly/stackerr"
 )
-func streamToStdout(){
-    ai := mllm.Default()
-	handler := mllm.Print
-	err := ai.Stream(ctx, mllm.Messages{
-		{Role: "user", Content: "In one sentence quickly, describe software that does not suck"},
-	}, false, handler)
-	if err != nil {
-		println(err.Error())
+
+func streamToStdout(ctx context.Context) error {
+	ai := mllm.Default()
+	ai.Tools = nil // here is where you would add tool specs
+
+	// example noop handler
+	handler := func(cr mllm.ChatResponse) error {
+		// (noop StreamHandler)
+		return nil
 	}
+	// console printer (output to stdout, thinking to stderr)
+	handler = mllm.Print
+	// to gather a response in this function
+	var gathered mllm.ChatResponse
+
+	// think may be false, "low", "medium", "high", "xhigh", or model default nil
+	think := any(false)
+
+	// a convo is a slice of messages, it should "end" with user message.
+	convo := mllm.Messages{
+		{Role: "user", Content: "In one sentence quickly, describe software that does not suck"},
+	}
+
+	// start the stream, calling handler(cr) on each frame
+	err := ai.Stream(ctx, convo, think, handler, gathered.Handler)
+	if err != nil {
+		return stackerr.Errorf("%w", err)
+	}
+
+	// we printed the output, gathered a ChatResponse
+	if len(gathered.Message.ToolCalls) != 0 {
+		fmt.Println("tool calls were found")
+		// handle tool calls etc
+	}
+	return nil
 }
-func main(){
-  streamToStdout()
-}
+
 ```
 
 ## httpserver
