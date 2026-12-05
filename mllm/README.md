@@ -4,7 +4,7 @@ tiny ai client package
 
 ## About
 
-*The `mllm` package is a lightweight, extensible LLM client library designed to simplify interactions with Large Language Models (LLMs) via providers such as llama.cpp or Ollama. It provides high-level abstractions for handling conversation messages, streaming responses (via a `StreamBG` method and configurable `StreamHandler` callbacks), and tool calling. The package simplifies environment-based configuration (Model, Host, API Key) and requires users to implement their own "tool runners" to execute logic based on the `Tool` specifications and `Call` arguments provided by the LLM.*
+_The `mllm` package is a lightweight, extensible LLM client library designed to simplify interactions with Large Language Models (LLMs) via providers such as llama.cpp or Ollama. It provides high-level abstractions for handling conversation messages, streaming responses (via a `StreamBG` method and configurable `StreamHandler` callbacks), and tool calling. The package simplifies environment-based configuration (Model, Host, API Key) and requires users to implement their own "tool runners" to execute logic based on the `Tool` specifications and `Call` arguments provided by the LLM._
 
 ## Environment Runtime Config
 
@@ -39,7 +39,13 @@ client := mllm.E{
   Model: "gemma4:12b",
   Writer: os.Stdout,
 }
-_, err := client.Generate(context.TODO(), "", "Tell funny joke")
+// /v1/chat/completions endpoint
+_, err := client.Single(context.TODO(), "", "Tell funny joke")
+if err != nil {
+  log.Fatalln(err)
+}
+// /v1/completions endpoint
+err := client.GenerateText(context.TODO(), "Tell funny joke")
 if err != nil {
   log.Fatalln(err)
 }
@@ -78,7 +84,7 @@ TUI/GUI applications may use `StreamBG` with custom StreamHandler to stream the 
 
 // convo is list of mllm.Message which might look familiar:
  convo := mllm.Messages{
-  {Role: "system", Content: "You are a ..."}, 
+  {Role: "system", Content: "You are a ..."},
   {Role: "user", Content: "what is the latest version of golang, and when will the next one be released?",
  }}
 
@@ -104,9 +110,9 @@ Chat:
  finalMessage := chatResp.Message
 ```
 
-See also: [test file](./mllm_test.go)
+See also: [stream test file](./stream_test.go)
 
-### Foreground
+### Foreground / Blocking
 
 For non-streaming behavior, use `msg, err := client.Get(...)`
 
@@ -120,19 +126,21 @@ _Under the hood, we still use `"stream": true`, but our `Generate`, `Get`, and `
  var err error
  // Get/GetMessage accepts convo and think as arguments.
  cr, err := client.Get(ctx, messages, think)
- resp = cr.Message 
+ resp = cr.Message
  // or, use GetMessage:
  resp, err = client.GetMessage(ctx, messages, think)
 
- // or, for first or only message, Generate can be used 
- // Generate accepts two string arguments (system, user):
- resp, err = client.Generate(ctx, "You are a helpful assistant.", "Send golang official documentation links", think)
+ // or, for first or only message, Single can be used
+ // Single accepts two string arguments (system, user):
+ resp, err = client.Single(ctx, "You are a helpful assistant.", "Send golang official documentation links", think)
 }
 ```
 
 See also: [test file](./mllm_test.go)
 
 ## StreamHandler
+
+StreamHandler is a function that is called for each chunk of the llm stream.
 
 Although it is usually not necessary, a new StreamHandler is easy to make.
 It might contain state. If it returns any error the stream will cut short.
