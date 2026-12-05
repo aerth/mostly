@@ -171,7 +171,7 @@ func NewEmbed(s string) EmbedRequest {
 		Options:    DefaultEmbedOptions,
 		Truncate:   new(true),
 		Dimensions: vector256.VarLen,
-		KeepAlive:  -1,
+		KeepAlive:  DefaultKeepAlive,
 	}
 	return reqBody
 }
