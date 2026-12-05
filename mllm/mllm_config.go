@@ -77,14 +77,6 @@ var EmbedOptions = struct {
 	Path:    "/v1/embeddings", // Path is to use same as [E.Host] but different path. NOT used if URL is set
 }
 
-// ThreadFlag (flag name) can be renamed if collision with other flag name in your app.
-// If empty, it will not be used in [Flags]
-//
-// Default is "thread" which creates flag --thread <uuid>
-//
-// Some likely options are "convo" or "thread-id".
-var ThreadFlag = "thread"
-
 var threadFlagFn = func(s string) error {
 	var id uuid.UUID
 	if err := id.UnmarshalText([]byte(s)); err != nil {
@@ -110,8 +102,8 @@ func FlagsBasic() {
 // Flags useful for programs to use, but not necessary. If -v or -q are already flags, set [NoLogFlags] to true.
 func Flags() {
 	FlagsBasic()
-	if ThreadFlag != "" {
-		flag.Func(ThreadFlag, "conversation thread ID (if applicable)", threadFlagFn)
+	if Defaults.ThreadFlag != "" {
+		flag.Func(Defaults.ThreadFlag, "conversation thread ID (if applicable)", threadFlagFn)
 	}
 	if !NoLogFlags {
 		logFlags()

@@ -126,12 +126,14 @@ var Defaults = struct {
 	// (bot name used in MultiChat, MultiChat2)
 	From string
 
-	Thread uuid.UUID // default thread for MultiChat, MultiChat2
+	Thread     uuid.UUID // default thread for MultiChat, MultiChat2
+	ThreadFlag string
 
 	// KeepAlive used in [E.NewRequest] and [E.GenerateText]
 	//
 	// Ollama users can set -1
 	KeepAlive int // -1
+	// Print     StreamHandler // NewHandlerOut(os.Stdout, os.Stderr, os.Stderr, os.Stderr, Defaults.ThinkPre, Defaults.ThinkPost).HandleChat
 }{
 	ThinkPre:  "Thinking:\n",            // for default printer
 	ThinkPost: "\n... done thinking.\n", // for default printer
@@ -147,7 +149,18 @@ var Defaults = struct {
 	DebugLLM:                os.Getenv("LLM_DEBUG") == "1" || os.Getenv("MLLM_DEBUG") == "1",
 	Quiet:                   false, // quiet the debug
 	KeepAlive:               -1,
+	ThreadFlag:              "thread", // --thread. use empty to disable
 }
+
+var (
+	printer StreamHandler
+	Print   = func(cr ChatResponse) error {
+		if printer == nil {
+			printer = NewHandlerOut(os.Stdout, os.Stderr, os.Stderr, os.Stderr, Defaults.ThinkPre, Defaults.ThinkPost).HandleChat
+		}
+		return printer(cr)
+	}
+)
 
 // envs for mllm defaults, order subject to change
 var (
@@ -581,18 +594,6 @@ func (m Message) Equal(m2 Message) bool {
 func bytesEqual[T ~[]byte](a, b T) bool {
 	return bytes.Equal(a, b)
 }
-
-// StderrHandler plain 🍔
-func StderrHandler(cr ChatResponse) error {
-	return NewHandlerOut(os.Stderr, os.Stderr, os.Stderr, os.Stderr, Defaults.ThinkPre, Defaults.ThinkPost).HandleChat(cr)
-}
-
-// StdoutHandler plain 🍔
-func StdoutHandler(cr ChatResponse) error {
-	return NewHandlerOut(os.Stdout, os.Stdout, os.Stdout, os.Stdout, Defaults.ThinkPre, Defaults.ThinkPost).HandleChat(cr)
-}
-
-var Print = NewHandlerOut(os.Stdout, os.Stderr, os.Stderr, os.Stderr, Defaults.ThinkPre, Defaults.ThinkPost).HandleChat
 
 var envreloaded bool
 
@@ -1136,7 +1137,7 @@ func (e E) ValidateConfig(think any) error {
 
 // Summary in well-known format
 func (st Stats) Summary(w io.Writer) error {
-	return Summary(w, st)
+	return doSummary(w, st)
 }
 
 // SummaryString collects [ChatResponse.Stats] into a string
@@ -1147,7 +1148,7 @@ func (c ChatResponse) SummaryString() string {
 // SummaryString collects [ChatResponse.Stats] into a string
 func (st Stats) SummaryString() string {
 	var buf bytes.Buffer
-	_ = Summary(&buf, st)
+	_ = doSummary(&buf, st)
 	return buf.String()
 }
 
@@ -1176,8 +1177,8 @@ func NewStats(u *Usage, ti *Timings) Stats {
 	}
 }
 
-// Summary in well-known format
-func Summary(w io.Writer, st Stats) (err error) {
+// doSummary in well-known format
+func doSummary(w io.Writer, st Stats) (err error) {
 	st = NewStats(st.Usage, st.Timings) // TODO: remove
 	if st.TotalDuration != 0 {
 		_, err = fmt.Fprintf(w, "total duration:       %v\n", st.TotalDuration)

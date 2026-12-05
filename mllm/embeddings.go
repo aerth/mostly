@@ -104,7 +104,7 @@ func (e E) Embed(ctx context.Context, req EmbedRequest) (*EmbedResponse, error) 
 	// quirk: llama.cpp no dimensions in request?
 	if req.Dimensions != 0 && len(em) > req.Dimensions {
 		em = em[:req.Dimensions] // will edit in place
-		em = L2normalize(em)
+		em = Ext{}.L2normalize(em)
 		resp.Embeddings = []vector256.Vector256{em}
 	}
 	return resp, nil
@@ -177,8 +177,10 @@ func NewEmbed(s string) EmbedRequest {
 	return reqBody
 }
 
+type Ext struct{}
+
 // L2normalize for llama.cpp to truncate dimensions
-func L2normalize[T float32 | float64](v []T) []T {
+func (Ext) L2normalize[T float32 | float64](v []T) []T {
 	var sumSquares float64
 	for _, val := range v {
 		sumSquares += float64(val) * float64(val)
