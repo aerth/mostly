@@ -13,31 +13,43 @@ import (
 //
 // Your toolrunner can parse args and pass to Exec how you want to.
 type Tool struct {
-	Spec     // json.RawMessage     // Spec, contains name
-	Exec any `json:"-"`
+	Spec     // Spec is a json.RawMessage, contains name
+	Exec any `json:"-"` // Exec func, typically: func(ctx context.Context, args map[string]any) (any, error)
 }
+
+// Spec is a Tool Specification. Minimally, {"name": "foo", "description": "foo"}
+//
+// Typically, something like
+//
+//	{"name": "foo", "description": "foo", "parameters": {"type": "object", "properties": {"some_argname": {"type": "string"}}}}}
 type Spec = json.RawMessage
 
 type Tools []Tool
 
-// CallFuncV1 is completly optional. Any function signature may be used by a custom toolrunner.
+// callFuncV1,callFuncV1B, callFuncV1C, are completly optional. Any function signature may be used by a custom toolrunner.
 type (
-	CallFuncV1  = func(ctx context.Context, args map[string]any) (output any, err error)
-	CallFuncV1B = func(ctx context.Context, args json.RawMessage) (output any, err error)
-	CallFuncV1C = func(ctx context.Context, m Message, index int) (output any, err error)
+	callFuncV1  = func(ctx context.Context, args map[string]any) (output any, err error)
+	callFuncV1B = func(ctx context.Context, args json.RawMessage) (output any, err error)
+	callFuncV1C = func(ctx context.Context, m Message, index int) (output any, err error)
 )
 
 // ToJSON ensures each tool is wrapped in a `"type": "function", "function":` wrapper.
 //
 // see [Tool.MarshalJSON]
+// see [Tools.MarshalJSON]
 func (t Tools) ToJSON() []json.Marshaler {
 	a := make([]json.Marshaler, len(t))
 	for i := range t {
-		js, _ := WrapToolSpec(t[i].Spec)
-		a[i] = json.RawMessage(js)
+		a[i] = t[i]
 	}
 	return a
 }
+
+func (t Tools) MarshalJSON() ([]byte, error) {
+	return json.Marshal([]Tool(t)) // plain now
+}
+
+// WrapToolSpec wraps a tool spec in a `"type": "function", "function":` wrapper.
 
 // ByName get a Tool
 func (t Tools) ByName(name string) Tool {
@@ -120,7 +132,7 @@ var (
 // Run should be wrapped in a [ReplyTool] or [ReplyToolOrError]
 func (t Tool) Run(ctx context.Context, args any) (output any, err error) {
 	switch fn := t.Exec.(type) {
-	case CallFuncV1:
+	case callFuncV1:
 		var m map[string]any
 		switch x := args.(type) {
 		case map[string]any:
@@ -136,7 +148,7 @@ func (t Tool) Run(ctx context.Context, args any) (output any, err error) {
 			return nil, fmt.Errorf("invalid args type %T", args)
 		}
 		return fn(ctx, m)
-	case CallFuncV1B:
+	case callFuncV1B:
 		var m json.RawMessage
 		switch x := args.(type) {
 		case map[string]any:
@@ -153,7 +165,7 @@ func (t Tool) Run(ctx context.Context, args any) (output any, err error) {
 			return nil, fmt.Errorf("invalid args type %T", args)
 		}
 		return fn(ctx, m)
-	case CallFuncV1C:
+	case callFuncV1C:
 		caller, ok := CtxCaller(ctx)
 		if !ok {
 			return nil, fmt.Errorf("no caller in ctx")
@@ -168,6 +180,9 @@ func (t Tool) Run(ctx context.Context, args any) (output any, err error) {
 //
 // Used by [Tools.ByName]
 func (t Tool) GetName() string {
+	if t.Spec == nil {
+		return ""
+	}
 	var x Name
 	if err := json.Unmarshal(t.Spec, &x); err != nil {
 		Slog().Error("GetName: json decode tool spec failed", "err", err)

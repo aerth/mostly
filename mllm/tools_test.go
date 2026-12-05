@@ -141,8 +141,7 @@ func TestTool1(t *testing.T) {
 			var dummy any = "The foo.txt file says: 123ABC567"
 			if realtool.Exec != nil {
 				println("running dummy func")
-				tt := realtool.Exec.(mllm.CallFuncV1) // TODO: exec switch
-				dummy, err = tt(ctx, map[string]any{
+				dummy, err = realtool.Run(ctx, map[string]any{
 					"path": call.Function.Arguments.Path, // TODO: other exec func sigs
 				})
 				if err != nil {

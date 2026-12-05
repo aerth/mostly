@@ -61,8 +61,6 @@ func _() {
 	ToMarshalers(json.RawMessage(""))
 }
 
-type W interface{ New() StreamHandler }
-
 // W1 (writer wrapper v1)
 type W1 struct {
 	// Writer if non-nil will be automatically added as a stream handler to [[E.Get]]. and if none others, [[E.Stream]]
@@ -74,8 +72,6 @@ type W1 struct {
 func (w W1) IsEmpty() bool {
 	return w == (W1{})
 }
-
-var _ W = W1{}
 
 func Noop(cr ChatResponse) error { return nil }
 func (w W1) New() StreamHandler {
@@ -316,8 +312,8 @@ type ChatResponse struct {
 	DoneReason2 string          `json:"finish_reason,omitempty" gorm:"-"` // INTERNAL do not use
 	Message     Message         `json:"message"`                          // for stream, handlers
 	Stats       `gorm:"embedded"`
-	Choices     []Choice `json:"choices,omitempty"` // INTERNAL do not use
-	Object      string   `json:"object,omitempty"`
+	Choices     []frameChoice `json:"choices,omitempty"` // INTERNAL do not use
+	Object      string        `json:"object,omitempty"`
 }
 
 type Usage struct {
@@ -333,7 +329,7 @@ type Usage struct {
 	Model string `json:"model,omitempty"` // internal, copied from ChatResponse
 }
 
-type Choice struct {
+type frameChoice struct {
 	Index        int     `json:"index"`
 	FinishReason *string `json:"finish_reason,omitempty"`
 	Delta        Message `json:"delta"`          // for chat
@@ -1096,7 +1092,7 @@ func (e E) Read(ctx context.Context, reader *bufio.Reader, handlers ...StreamHan
 	return nil
 }
 
-func chunkCollectCall(choice *Choice) ([]Call[string], error) {
+func chunkCollectCall(choice *frameChoice) ([]Call[string], error) {
 	var a []Call[string]
 	for i := range choice.Delta.ToolCalls {
 		var x Call[string]
