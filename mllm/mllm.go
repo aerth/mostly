@@ -987,7 +987,7 @@ func (m *minireader) ReadStreamFrame(line []byte, handlers []StreamHandler, chun
 		chunk.Message.PendingToolCalls = nil
 	}
 
-	if chunk.Stats.Usage != nil || chunk.Stats.Timings != nil {
+	if chunk.Usage != nil || chunk.Timings != nil {
 		m.Stats = NewStats(chunk.Usage, chunk.Timings) // collect stats. cr.Done was previous frame
 	}
 
