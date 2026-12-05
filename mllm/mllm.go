@@ -245,15 +245,14 @@ func (e E) WithOptions(options *Options) E {
 	return e
 }
 
-// Think Value should be one of: nil, or:
+// thinkThing Value should be one of: nil, or:
 // "minimal", "low", "medium", "high", "xhigh", "ultra", "max", or "none"
-type Think struct {
-	Value `json:"-"`
+type thinkThing struct {
+	Value any `json:"-"`
 }
-type Value = any
 
 // MarshalJSON implements [json.Marshaler] for sending request
-func (t Think) MarshalJSON() ([]byte, error) {
+func (t thinkThing) MarshalJSON() ([]byte, error) {
 	tv := t.Value
 	if tv == nil {
 		return json.Marshal(nil)
@@ -279,7 +278,7 @@ type ChatRequest struct {
 	Model     string           `json:"model,omitempty"`
 	Messages  []Message        `json:"messages,omitempty"`
 	Stream    bool             `json:"stream"`
-	Think     *Think           `json:"reasoning_effort,omitempty"` // ollama endpoint "think" but /v1/chat/completions is "thinking"
+	Think     *thinkThing      `json:"reasoning_effort,omitempty"` // ollama endpoint "think" but /v1/chat/completions is "thinking"
 	KeepAlive int              `json:"keep_alive,omitempty"`
 	Tools     []json.Marshaler `json:"tools,omitempty"`
 	*Options  `gorm:"type:jsonb;serializer:json;default:null"`
@@ -746,9 +745,9 @@ func (c *ChatResponse) Handler(in ChatResponse) error {
 
 // NewRequest creates a [ChatRequest] adds e.Model, e.Tools, and e.Options
 func (e E) NewRequest(messages []Message, think any) *ChatRequest {
-	var thunk *Think
+	var thunk *thinkThing
 	if think != nil {
-		thunk = &Think{Value: think}
+		thunk = &thinkThing{Value: think}
 	}
 	reqBody := ChatRequest{
 		Model:     e.Model,
@@ -765,7 +764,7 @@ func (e E) NewRequest(messages []Message, think any) *ChatRequest {
 }
 
 // Do sends a [ChatRequest] and streams response in [E.Read]
-func (e E) Do(ctx context.Context, creq ChatRequest, handlers ...StreamHandler) error {
+func (creq ChatRequest) Do(ctx context.Context, e E, handlers ...StreamHandler) error {
 	if len(handlers) == 0 && !e.StreamWriter.IsEmpty() {
 		handlers = []StreamHandler{e.StreamWriter.New()}
 	}

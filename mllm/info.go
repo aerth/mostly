@@ -55,19 +55,15 @@ func (e E) request(method string, path string, body io.Reader) (*http.Request, e
 }
 
 type infoWrapper struct {
-	Data   []InfoData `json:"data,omitempty"`
-	Object string     `json:"object,omitempty"`
+	Data   InfoDatas `json:"data,omitempty"`
+	Object string    `json:"object,omitempty"`
 }
-type Status struct {
+type infoStatus struct {
 	Value  string   `json:"value,omitempty"`
 	Args   []string `json:"args,omitempty"`
 	Preset string   `json:"preset,omitempty"`
 }
-type Architecture struct {
-	InputModalities  []string `json:"input_modalities,omitempty"`
-	OutputModalities []string `json:"output_modalities,omitempty"`
-}
-type Meta struct {
+type infoMeta struct {
 	VocabType int    `json:"vocab_type,omitempty"`
 	NVocab    int    `json:"n_vocab,omitempty"`
 	NCtx      int    `json:"n_ctx,omitempty"`
@@ -77,21 +73,23 @@ type Meta struct {
 	Size      int64  `json:"size,omitempty"`
 	Ftype     string `json:"ftype,omitempty"`
 }
-type InfoData struct {
-	ID            string        `json:"id,omitempty"`
-	Aliases       []any         `json:"aliases,omitempty"`
-	Tags          []any         `json:"tags,omitempty"`
-	Object        string        `json:"object,omitempty"`
-	OwnedBy       string        `json:"owned_by,omitempty"`
-	Created       int           `json:"created,omitempty"`
-	Status        *Status       `json:"status,omitempty"`
-	Architecture  *Architecture `json:"architecture,omitempty"`
-	Source        string        `json:"source,omitempty"`
-	CanRemove     bool          `json:"can_remove,omitempty"`
-	ContextLength int           `json:"context_length,omitempty"`
-	Meta          *Meta         `json:"meta,omitempty"`
+type InfoDatas []struct {
+	ID           string      `json:"id,omitempty"`
+	Aliases      []any       `json:"aliases,omitempty"`
+	Tags         []any       `json:"tags,omitempty"`
+	Object       string      `json:"object,omitempty"`
+	OwnedBy      string      `json:"owned_by,omitempty"`
+	Created      int         `json:"created,omitempty"`
+	Status       *infoStatus `json:"status,omitempty"`
+	Architecture *struct {
+		InputModalities  []string `json:"input_modalities,omitempty"`
+		OutputModalities []string `json:"output_modalities,omitempty"`
+	} `json:"architecture,omitempty"`
+	Source        string    `json:"source,omitempty"`
+	CanRemove     bool      `json:"can_remove,omitempty"`
+	ContextLength int       `json:"context_length,omitempty"`
+	Meta          *infoMeta `json:"meta,omitempty"`
 }
-type InfoDatas []InfoData
 
 func (in InfoDatas) IDS() []string {
 	if len(in) == 0 {
