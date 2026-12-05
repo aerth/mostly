@@ -16,21 +16,21 @@ Host: "MLLM_HOST", "OLLAMA_HOST", "LLM_HOST"
 
 API Key (optional): "MLLM_API_KEY", "OLLAMA_API_KEY", "LLM_API_KEY"
 
-Use `LLM_DEBUG=1` to see JSON requests/responses
+Programs may use mllm but skip the environment-based configuration by various means,
+such as replacing `mllm.DefaultOptions` or `mllm.Defaults`, or constructing a bare mllm.Client manually.
 
-Host may be a full URL. Otherwise, `/v1/chat/completions` is added.
+Use `LLM_DEBUG=1` to see JSON requests/responses.
 
-**Model and Host are required**.
+Host may be a full URL with path, or `/v1/chat/completions` is added.
 
-Flags may target `mllm.DefaultOptions` to override Temperature, etc.
+**Minimally, a Model and Host are required**.
+
+Flags may target `mllm.DefaultOptions` or `mllm.Defaults` to override Temperature, etc.
 
 ```go
 flag.Float64Var(mllm.DefaultOptions.Temperature,
   "temperature", *mllm.DefaultOptions.Temperature, "temperature value for ai")
 ```
-
-Programs may bypass the environment-based configuration by various means,
-such as replacing mllm.Default, or creating a mllm.Client manually.
 
 ```go
 apiurl , _ := url.Parse("https://ollama.home.arpa/v1/chat/completions")
@@ -67,7 +67,7 @@ export LLM_MODEL=gemma4:12b LLM_HOST=http://127.0.0.1:11434/v1/chat/completions
 
 ## Usage
 
-Typical usage for TUI would be (background) streaming with a custom StreamHandler to write into a view that renders markdown.
+Typical usage for TUI would be (background) streaming with a custom StreamHandler to write into a view displays the text or renders markdown.
 
 ### Background
 
@@ -85,8 +85,8 @@ TUI/GUI applications may use `StreamBG` with custom StreamHandler to stream the 
 // convo is list of mllm.Message which might look familiar:
  convo := mllm.Messages{
   {Role: "system", Content: "You are a ..."},
-  {Role: "user", Content: "what is the latest version of golang, and when will the next one be released?",
- }}
+  {Role: "user", Content: "what is the latest version of golang, and when will the next one be released?"},
+}
 
  // ChatResponse itself has a Handler method that is a StreamHandler func
  var chatResp = new(mllm.ChatResponse)
@@ -144,30 +144,22 @@ StreamHandler is a function that is called for each chunk of the llm stream.
 
 Although it is usually not necessary, a new StreamHandler is easy to make.
 It might contain state. If it returns any error the stream will cut short.
-A StreamHandler is called **very quickly**, and **will** lag the llm stream (see example below).
+A StreamHandler is called **very quickly**, and **will** lag the llm stream if not optimized.
 
 ```go
 import "github.com/aerth/mostly/mllm"
 
 // as a function
-
 func Dummy(cr mllm.ChatResponse) error {
- return nil
+	return nil
 }
 
-// as a method, stateful for adding each frame to it's own message copy
-type X struct{Message mllm.Message, Ch chan mllm.Message}
+type X struct{ Message mllm.Message }
 
+// as a method
 func (x *X) Dummy(cr mllm.ChatResponse) error {
-  x.Message = x.Message.Add(cr.Message) // combined
-  if cr.Done {
- select {
- case x.Ch <- x.Message:
- default:
- return fmt.Errorf("GUI message channel is full")
- }
-  }
- return nil
+	x.Message = x.Message.Add(cr.Message) // combined
+	return nil
 }
 ```
 
