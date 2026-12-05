@@ -3,6 +3,7 @@ package mllm_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/aerth/mostly/mllm"
@@ -25,6 +26,11 @@ func TestEmbed(t *testing.T) {
 	testEmbedClient = mllm.Default()
 	if testEmbedClient.Host.Host == "" {
 		t.Skip("skip embed test, missing env")
+	}
+	_, err := testEmbedClient.Embed(t.Context(), mllm.NewEmbed(""))
+	if err != nil && strings.Contains(err.Error(), "--embedding") {
+		t.Skip("skip embed test, missing model or server flag")
+		return
 	}
 	t.Run("normal", testEmbed1)
 	t.Run("nomic-query", testEmbedNomicQuery)
