@@ -183,7 +183,7 @@ func (t Tool) GetName() string {
 	if t.Spec == nil {
 		return ""
 	}
-	var x Name
+	var x toolNameWrap
 	if err := json.Unmarshal(t.Spec, &x); err != nil {
 		Slog().Error("GetName: json decode tool spec failed", "err", err)
 		return ""
@@ -195,11 +195,11 @@ func (t Tool) GetName() string {
 	return name
 }
 
-// Name finder (wrapped or unwrapped) in `"type":"function"`
-// Caller should access [Name.GetName] method
+// toolNameWrap finder (wrapped or unwrapped) in `"type":"function"`
+// Caller should access [toolNameWrap.GetName] method
 //
 // Used by [Tool.GetName] and [Tools.ByName]
-type Name struct {
+type toolNameWrap struct {
 	Name     string   `json:"name,omitempty"`
 	Function struct { // if wrapped
 		Name string `json:"name,omitempty"`
@@ -207,7 +207,7 @@ type Name struct {
 }
 
 // GetName of [Tool] function [Spec] or [Call]
-func (n Name) GetName() string {
+func (n toolNameWrap) GetName() string {
 	if n.Function.Name != "" {
 		return n.Function.Name
 	}

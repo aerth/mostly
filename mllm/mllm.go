@@ -80,9 +80,6 @@ func (w W1) New() StreamHandler {
 
 type (
 	StreamHandler func(cr ChatResponse) error
-	ChatHandlerT  interface {
-		HandleChat(cr ChatResponse) error
-	}
 )
 
 func (c StreamHandler) HandleChat(cr ChatResponse) error {
@@ -134,6 +131,11 @@ var Defaults = struct {
 	// Ollama users can set -1
 	KeepAlive int // -1
 	// Print     StreamHandler // NewHandlerOut(os.Stdout, os.Stderr, os.Stderr, os.Stderr, Defaults.ThinkPre, Defaults.ThinkPost).HandleChat
+
+	// ToolCallFormatter formats a tool call for call log
+	//
+	// default is json (`{"mllm_tool_call": {...}}`) with a newline suffix
+	ToolCallFormatter func(w io.Writer, rawMessage json.RawMessage) (err error)
 }{
 	ThinkPre:  "Thinking:\n",            // for default printer
 	ThinkPost: "\n... done thinking.\n", // for default printer
@@ -150,6 +152,7 @@ var Defaults = struct {
 	Quiet:                   false, // quiet the debug
 	KeepAlive:               -1,
 	ThreadFlag:              "thread", // --thread. use empty to disable
+	ToolCallFormatter:       toolWriter,
 }
 
 var (
@@ -668,9 +671,9 @@ func NewHandlerOut(w, tw, to, uo io.Writer, thinkpre string, thinkpost string) S
 		}
 
 		if done && len(calls) != 0 {
-			if !hidecalls && len(calls) != 0 && ToolCallFormatter != nil && to != nil {
+			if !hidecalls && len(calls) != 0 && Defaults.ToolCallFormatter != nil && to != nil {
 				for i := range calls {
-					_ = ToolCallFormatter(to, calls[i]) // tool calls have "index" field already
+					_ = Defaults.ToolCallFormatter(to, calls[i]) // tool calls have "index" field already
 					fflush(to)
 				}
 			} else if wroteC { // toolwriter will have printed its own newline char

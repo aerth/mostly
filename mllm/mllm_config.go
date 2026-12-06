@@ -40,13 +40,6 @@ var DefaultOptions = Options{
 }
 var _ = Defaults
 
-// ToolCallFormatter formats a tool call for call log
-//
-// default is json (`{"mllm_tool_call": {...}}`) with a newline suffix
-var (
-	ToolCallFormatter = toolWriter
-)
-
 // Default creates a new reusable LLM client (from env) using [NewEndpoint] with DefaultOptions and no tools.
 //
 // not to be confused with [Defaults]
