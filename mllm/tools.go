@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+
+	"github.com/aerth/mostly/stackerr"
 )
 
 // Tool has JSON spec and Exec func
@@ -140,12 +142,12 @@ func (t Tool) Run(ctx context.Context, args any) (output any, err error) {
 		case json.RawMessage:
 			m = map[string]any{}
 			if err := json.Unmarshal(x, &m); err != nil {
-				return nil, fmt.Errorf("arg not object: %w", err)
+				return nil, stackerr.Errorf("arg not object: %w", err)
 			}
 		case nil:
 			m = nil
 		default:
-			return nil, fmt.Errorf("invalid args type %T", args)
+			return nil, stackerr.Errorf("invalid args type %T", args)
 		}
 		return fn(ctx, m)
 	case callFuncV1B:
@@ -162,18 +164,18 @@ func (t Tool) Run(ctx context.Context, args any) (output any, err error) {
 		case json.RawMessage:
 			m = x
 		default:
-			return nil, fmt.Errorf("invalid args type %T", args)
+			return nil, stackerr.Errorf("invalid args type %T", args)
 		}
 		return fn(ctx, m)
 	case callFuncV1C:
 		caller, ok := CtxCaller(ctx)
 		if !ok {
-			return nil, fmt.Errorf("no caller in ctx")
+			return nil, stackerr.Errorf("no caller in ctx")
 		}
 		index, _ := CtxCallIndex(ctx)
 		return fn(ctx, caller, index) // TODO: multiple calls again
 	}
-	return nil, fmt.Errorf("no runner for sig %T", t.Exec)
+	return nil, stackerr.Errorf("no runner for sig %T", t.Exec)
 }
 
 // GetName extracts the name for finding the matching tool for a [Call]
@@ -263,13 +265,13 @@ func (c *Call[T]) FromRaw(js json.RawMessage) error {
 	if !isString && js[0] != '{' {
 		var v string
 		if err := json.Unmarshal(js, &v); err != nil {
-			return fmt.Errorf("unwrap stage 1: %w", err)
+			return stackerr.Errorf("unwrap stage 1: %w", err)
 		}
 		js = json.RawMessage(v)
 	}
 	err := json.Unmarshal(js, &c)
 	if err != nil {
-		return fmt.Errorf("FromRaw unmarshal Call[%T]: %+v", c.Function.Arguments, err)
+		return stackerr.Errorf("FromRaw unmarshal Call[%T]: %+v", c.Function.Arguments, err)
 	}
 	return nil
 }
@@ -347,7 +349,7 @@ func (c *Call[T]) UnmarshalJSON(b []byte) error {
 	var rawcall Plain
 	err := json.Unmarshal(b, &rawcall)
 	if err != nil {
-		return fmt.Errorf("unmarshal plain call: %w", err)
+		return stackerr.Errorf("unmarshal plain call: %w", err)
 	}
 	isString := fmt.Sprintf("%T", c.Function.Arguments) == "string"
 	// case: "arguments": "{\"foo\": \"bar\"}"
@@ -359,7 +361,7 @@ func (c *Call[T]) UnmarshalJSON(b []byte) error {
 			return err
 		}
 		if len(z) == 0 || z[0] != '{' {
-			return fmt.Errorf("unhandled arguments")
+			return stackerr.Errorf("unhandled arguments")
 		}
 		// now: "arguments": {"foo": "bar"}
 		rawcall.Function.Arguments = json.RawMessage(z)
@@ -377,7 +379,7 @@ func (c *Call[T]) UnmarshalJSON(b []byte) error {
 		err = json.Unmarshal(rawcall.Function.Arguments, &args)
 		if err != nil {
 			debug.PrintStack()
-			return fmt.Errorf("unmarshal inner args %T: %w", args, err)
+			return stackerr.Errorf("unmarshal inner args %T: %w", args, err)
 		}
 	}
 	c.Function.Arguments = args

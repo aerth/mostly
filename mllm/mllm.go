@@ -287,7 +287,7 @@ func (t thinkThing) MarshalJSON() ([]byte, error) {
 			tv = nil // TODO: usually nil is on.
 		}
 	} else if _, ok := tv.(string); !ok {
-		return nil, fmt.Errorf("unknown think type %T", t.Value)
+		return nil, stackerr.Errorf("unknown think type %T", t.Value)
 	}
 	if Defaults.ThinkRequestType {
 		return json.Marshal(map[string]any{"effort": tv})
@@ -477,7 +477,7 @@ func (m Message) MarshalJSON() ([]byte, error) {
 	for i := range m.Images {
 		typ := http.DetectContentType(m.Images[i])
 		if typ == "application/octet-stream" {
-			return nil, fmt.Errorf("could not detect image type")
+			return nil, stackerr.Errorf("could not detect image type")
 		}
 		//slog.Info("image type", "k", typ)
 		jb64, err := json.Marshal(m.Images[i])
@@ -1122,10 +1122,10 @@ func chunkCollectCall(choice *frameChoice) ([]Call[string], error) {
 func (e E) ValidateConfig(think any) error {
 	var errs error
 	if e.Model == "" {
-		errs = errors.Join(errs, fmt.Errorf("missing LLM_MODEL"))
+		errs = errors.Join(errs, stackerr.Errorf("missing LLM_MODEL"))
 	}
 	if e.Host.Scheme == "" || e.Host.Host == "" {
-		errs = errors.Join(errs, fmt.Errorf("missing LLM_HOST"))
+		errs = errors.Join(errs, stackerr.Errorf("missing LLM_HOST"))
 	}
 	_, thinkB := think.(bool)
 	_, thinkS := think.(string)
