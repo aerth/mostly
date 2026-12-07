@@ -81,7 +81,7 @@ func WithCall[T any](ctx context.Context, call Call[T]) context.Context {
 }
 
 func WithCallIndex(ctx context.Context, index int) context.Context {
-	return context.WithValue(ctx, ctxkeyCall, index)
+	return context.WithValue(ctx, ctxkeyCallIndex, index)
 }
 
 func WithClient(ctx context.Context, client E) context.Context {
@@ -99,7 +99,7 @@ func CtxCallIndex(ctx context.Context) (int, bool) {
 }
 
 func CtxCall[T any](ctx context.Context) (Call[T], bool) {
-	x, ok := ctx.Value(ctxkeyCaller).(Call[T])
+	x, ok := ctx.Value(ctxkeyCall).(Call[T])
 	return x, ok
 }
 
