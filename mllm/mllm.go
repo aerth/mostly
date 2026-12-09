@@ -106,7 +106,7 @@ var Defaults = struct {
 	HideThink               bool
 	HideToolCalls           bool
 	HideUsageStats          bool
-	TruncateLogToolOutChars int
+	TruncateLogToolOutChars int // 0 = dont print, -1
 	DebugLLMRead            bool
 	DebugLLM2               bool
 	DebugLLM                bool

@@ -31,7 +31,7 @@ var ThreadHasher = func(v string) uuid.UUID {
 	return id
 }
 
-var NoLogFlags bool // NoLogFlags can be set to true to disable -v and -q flags
+var NoLogFlags bool = true // NoLogFlags can be set to true to disable -v and -q flags
 
 var DefaultOptions = Options{
 	Temperature:   new(1.0),
