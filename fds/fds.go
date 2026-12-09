@@ -154,7 +154,19 @@ func get[T ~uintptr | ~int | ~uint](fd T) (*os.File, os.FileInfo, bool) {
 		if !strings.Contains(err.Error(), "bad file descriptor") {
 			slog.Error(fmt.Sprintf("Error: %T %#v", err, err), "err", err)
 		}
-		return nil, false
+		// required to close or else future (e.g. network connections) writes will fail with: "bad file descriptor"
+		if err := f.Close(); err != nil {
+			if e, ok := errors.AsType[*fs.PathError](err); ok {
+				err = e.Err
+			}
+			if e, ok := errors.AsType[syscall.Errno](err); ok {
+				if e == 9 {
+					return nil, nil, false // ignore printing usual error, TODO: other OS
+				}
+			}
+			slog.Error("close", "fd", fd, "err", err, "typ", fmt.Sprintf("%T", err))
+		}
+		return nil, nil, false
 	}
 	stats[uintptr(fd)] = st
 	m[uintptr(fd)] = f
