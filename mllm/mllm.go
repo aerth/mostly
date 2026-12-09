@@ -608,6 +608,16 @@ func NewHandlerOut(w, tw, to, uo io.Writer, thinkpre string, thinkpost string) S
 	if w == nil {
 		w = io.Discard
 	}
+	if tw == nil {
+		tw = io.Discard
+	}
+	if to == nil {
+		to = io.Discard
+	}
+	if uo == nil {
+		uo = io.Discard
+	}
+
 	hidethink := Defaults.HideThink
 	if !hidethink && tw == nil {
 		slog.Warn("had to copy tw from w, set mllm.HideThink or add a ThinkWriter to prevent this warning")
@@ -707,7 +717,7 @@ func toolWriter(w io.Writer, rawMessage json.RawMessage) (err error) {
 	fflush(w)
 	err = json.NewEncoder(w).Encode(map[string]any{"mllm_tool_call": rawMessage})
 	if err != nil {
-		return err
+		return Errorf("%w", err)
 	}
 	fflush(w)
 	return nil
@@ -806,7 +816,19 @@ func (creq ChatRequest) Do(ctx context.Context, e E, handlers ...StreamHandler) 
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return Errorf("request failed: %w", err)
+		if ctx.Err() != nil {
+			return Errorf("%w", context.Cause(ctx))
+		}
+		if true {
+			// mask error details
+			if e := errors.Unwrap(err); e != nil {
+				err = e
+			}
+			if e := errors.Unwrap(err); e != nil {
+				err = e
+			}
+		}
+		return Errorf("http request failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -1140,7 +1162,10 @@ func (e E) ValidateConfig(think any) error {
 
 // Summary in well-known format
 func (st Stats) Summary(w io.Writer) error {
-	return doSummary(w, st)
+	if err := doSummary(w, st); err != nil {
+		return Errorf("write summary: %w", err)
+	}
+	return nil
 }
 
 // SummaryString collects [ChatResponse.Stats] into a string

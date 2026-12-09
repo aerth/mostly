@@ -58,6 +58,9 @@ func (e E) Stream(ctx context.Context, messages []Message, think any, handlers .
 			streamerr = errors.Join(streamerr, Errorf("%w", err))
 		}
 	}
+	if streamerr != nil {
+		return Errorf("stream: %w", streamerr)
+	}
 	return streamerr
 }
 
