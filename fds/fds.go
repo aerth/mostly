@@ -7,23 +7,27 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/aerth/mostly/stackerr"
 )
 
 var (
-	mu sync.Mutex
-	m  [1024]*os.File
+	mu      sync.Mutex
+	m       [1024]*os.File
+	checked [1024]bool
+	stats   [1024]os.FileInfo
 )
 
 var (
 	DefaultWriter = io.Discard    // for [Reader]
 	DefaultReader = &noopReader{} // for [Writer]
-	DefaultLimit  = 200           //255           // for [List]
+	DefaultLimit  = 12            //255           // for [List]
 )
 
 type noopReader struct{}
@@ -89,28 +93,22 @@ func Writer(fd int) io.Writer {
 
 // Writable may return false negative
 func Writable[T ~uintptr | ~int | ~uint](fd T) bool {
-	f, ok := Get(fd)
+	st := Stat(fd)
+	return st != nil && st.Mode().Perm()&0x010 != 0
+}
+
+func Stat[T ~uintptr | ~int | ~uint](fd T) os.FileInfo {
+	_, st, ok := get(fd)
 	if !ok {
-		return false
+		return nil
 	}
-	st, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return st.Mode().Perm()&0x010 != 0
+	return st
 }
 
 // Readable may return false negative
 func Readable[T ~uintptr | ~int | ~uint](fd T) bool {
-	f, ok := Get(fd)
-	if !ok {
-		return false
-	}
-	st, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return st.Mode().Perm()&0x010 == 0
+	st := Stat(fd)
+	return st != nil && st.Mode().Perm()&0x010 == 0
 }
 
 // List default amount
@@ -132,25 +130,33 @@ func ListN(n int) []uintptr {
 
 // Get file by number
 func Get[T ~uintptr | ~int | ~uint](fd T) (*os.File, bool) {
+	f, _, ok := get(fd)
+	return f, ok
+}
+
+func get[T ~uintptr | ~int | ~uint](fd T) (*os.File, os.FileInfo, bool) {
 	var f *os.File
+	var cached bool
 	mu.Lock()
 	defer mu.Unlock()
 	f = m[uintptr(fd)]
-
-	if f != nil {
-		return f, true
+	cached = checked[uintptr(fd)]
+	if cached {
+		return f, stats[uintptr(fd)], f != nil
 	}
+	checked[uintptr(fd)] = true
 	f = os.NewFile(uintptr(fd), fmt.Sprintf("fd-%d", fd))
 	if f == nil {
-		return nil, false
+		return nil, nil, false // havent seen this
 	}
-	_, err := f.Stat()
+	st, err := f.Stat()
 	if err != nil {
 		if !strings.Contains(err.Error(), "bad file descriptor") {
 			slog.Error(fmt.Sprintf("Error: %T %#v", err, err), "err", err)
 		}
 		return nil, false
 	}
+	stats[uintptr(fd)] = st
 	m[uintptr(fd)] = f
-	return f, true
+	return f, st, true
 }
