@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -55,9 +56,9 @@ func must[T any](v T, err error) T {
 var catTool2 = Tool{
 	Spec: must(mllm.WrapToolSpec(catTool.Spec)), // same spec but wrapped
 	Exec: func(ctx context.Context, args map[string]any) (any, error) {
-		name := args["path"]
-		val := "123ABC567"
-		return fmt.Sprintf("Contents of %q:\n%s", name, val), nil
+		name, _ := args["path"].(string)
+		got := "123ABC567"
+		return fmt.Sprintf("Contents of %q (%d bytes):\n%s", filepath.Base(name), len(got), string(got)), nil
 	},
 }
 
