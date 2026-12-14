@@ -64,16 +64,19 @@ func (c *cancellableChan[T]) CloseChan() {
 	close(c.ch)
 }
 
+// Updates is not safe for concurrent use, use Update2 for that
 func (c *cancellableChan[T]) Updates() []T {
 	l := len(c.ch)
 	updates := make([]T, l)
-	for i := 0; i < l; i++ {
+	for i := range l {
 		u := <-c.ch
 		updates[i] = u
 	}
 	return updates
 }
 
+// Updates2 is safe for concurrent use
+//
 // TODO benchmark this against Updates()
 func (c *cancellableChan[T]) Updates2() []T {
 	var updates []T
