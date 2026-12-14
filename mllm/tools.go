@@ -407,6 +407,30 @@ func ReplyToolOrError[T any](call Call[T], val any, err error) Message {
 	return ReplyTool(call, val)
 }
 
+// ToolImageInput is a type that a tool can return for [ReplyTool] to attach images
+type ToolImageInput interface {
+	GetContent() string
+	Images() [][]byte
+}
+
+// ToolOut implements [ToolImageInput].
+type ToolOut struct {
+	S string
+	I [][]byte
+}
+
+// GetContent implements [ToolImageInput].
+func (t *ToolOut) GetContent() string {
+	return t.S
+}
+
+// Images implements [ToolImageInput].
+func (t *ToolOut) Images() [][]byte {
+	return t.I
+}
+
+var _ ToolImageInput = &ToolOut{}
+
 // ReplyTool wraps a tool output (usually string) as a proper Message.
 //
 // The val is converted to a string, and tool Name and ID is corrected.
@@ -414,29 +438,32 @@ func ReplyToolOrError[T any](call Call[T], val any, err error) Message {
 func ReplyTool[T any](call Call[T], val any) Message {
 	toolname := call.Function.Name
 	callID := call.ID
-	var v string
+	var tooloutContent string
 	switch x := val.(type) {
-	case error:
-		v = fmt.Sprintf("Tool returned error: %+v", x)
-	case string:
-		if x == "" {
-			x = "(the tool had no output)"
-		}
-		v = x
+	case nil:
+		tooloutContent = ""
+	case ToolImageInput:
+		return Message{Role: "tool", ToolCallID: callID, ToolName: toolname, Content: x.GetContent(), Images: x.Images()}
+	case error: // tool can return err
+		tooloutContent = fmt.Sprintf("Tool returned error: %+v", x)
+	case string: // the usual case
+		tooloutContent = x
 	case json.RawMessage:
-		v = string(x)
+		tooloutContent = string("```json\n" + string(x) + "\n```") // fenced code block
 	case fmt.Stringer:
-		v = x.String()
+		tooloutContent = x.String()
 	default:
-		js, err := json.Marshal(val)
-		if err == nil {
-			v = string(js)
+		if js, err := json.Marshal(val); err == nil {
+			tooloutContent = string("```json\n" + string(js) + "\n```") // fenced code block
 		} else { // TODO: non stringer non marshalable ...
 			Slog().Error("encoding tool output failed", "err", err, "typ", fmt.Sprintf("%T", val))
-			v = fmt.Sprint(val)
+			tooloutContent = fmt.Sprint(val)
 		}
 	}
-	return Message{Role: "tool", ToolCallID: callID, ToolName: toolname, Content: v}
+	if tooloutContent == "" {
+		tooloutContent = "(the tool had no output)"
+	}
+	return Message{Role: "tool", ToolCallID: callID, ToolName: toolname, Content: tooloutContent}
 }
 
 func ToolNames(tools Tools) []string {
