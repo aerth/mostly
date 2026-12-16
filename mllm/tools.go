@@ -408,6 +408,8 @@ func ReplyToolOrError[T any](call Call[T], val any, err error) Message {
 }
 
 // ToolImageInput is a type that a tool can return for [ReplyTool] to attach images
+//
+// see ToolOut for a basic implementation
 type ToolImageInput interface {
 	GetContent() string
 	Images() [][]byte
@@ -420,16 +422,16 @@ type ToolOut struct {
 }
 
 // GetContent implements [ToolImageInput].
-func (t *ToolOut) GetContent() string {
+func (t ToolOut) GetContent() string {
 	return t.S
 }
 
 // Images implements [ToolImageInput].
-func (t *ToolOut) Images() [][]byte {
+func (t ToolOut) Images() [][]byte {
 	return t.I
 }
 
-var _ ToolImageInput = &ToolOut{}
+var _ ToolImageInput = ToolOut{}
 
 // ReplyTool wraps a tool output (usually string) as a proper Message.
 //
