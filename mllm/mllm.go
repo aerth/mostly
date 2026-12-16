@@ -167,9 +167,9 @@ var (
 
 // envs for mllm defaults, order subject to change
 var (
-	EnvModel = []string{"MLLM_MODEL", "OLLAMA_MODEL", "LLM_MODEL"}
-	EnvHost  = []string{"MLLM_HOST", "OLLAMA_HOST", "LLM_HOST"}
-	EnvKey   = []string{"MLLM_API_KEY", "OLLAMA_API_KEY", "LLM_API_KEY"}
+	EnvModel = []string{"MLLM_MODEL", "LLM_MODEL", "OLLAMA_MODEL"}
+	EnvHost  = []string{"MLLM_HOST", "LLM_HOST", "OLLAMA_HOST"}
+	EnvKey   = []string{"MLLM_API_KEY", "LLM_API_KEY", "OLLAMA_API_KEY"}
 )
 
 func firstEnv(k []string) string {
