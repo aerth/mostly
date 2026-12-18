@@ -142,6 +142,8 @@ func (e E) StreamBG(ctx context.Context, messages []Message, think any, handlers
 
 // GenerateText uses StreamHandlers (which are normally made for /v1/chat/completions responses)
 //
+// Uses /v1/completions endpoint
+//
 // StreamHandlers can find the text in cr.Content
 func (e E) GenerateText(ctx context.Context, s string, handlers ...StreamHandler) error {
 	if len(handlers) == 0 && e.StreamWriter.Writer != nil {
@@ -169,7 +171,9 @@ func (greq GenerateRequest) Do(ctx context.Context, e E, handlers ...StreamHandl
 	if err != nil {
 		return Errorf("%w", err)
 	}
-
+	if e.Options != nil && e.Options.Debug > 1 {
+		println(string(js))
+	}
 	req, err := e.request(http.MethodPost, "/v1/completions", bytes.NewReader(js))
 	if err != nil {
 		return Errorf("%w", err)
@@ -272,9 +276,6 @@ func (GenerateRequest) ReadGenStream(ctx context.Context, e E, lines io.Reader, 
 				last = cr
 				continue
 			}
-		}
-		if e.Options.Debug > 1 {
-			println("line:", string(line))
 		}
 		// fix usage-after-done
 		{
