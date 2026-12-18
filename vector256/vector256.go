@@ -5,6 +5,7 @@ package vector256
 import (
 	"database/sql/driver"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -15,11 +16,20 @@ type (
 	F         = float32 // F is for use instead of float32(x) or float64(x)
 )
 
+func (v Vector256) Equals(em Vector256) bool {
+	return slices.Equal(v, em)
+}
+
 var BitSize = 32 // should match F
 
-// SearchEmbeddings helper embedded type (for 256 specific)
+// SearchEmbeddings helper embedded type (for 256 specific, postgres)
 type SearchEmbeddings struct {
 	Embeddings Vector256 `gorm:"type:vector(256);default:null" json:"-"`
+}
+
+// SearchEmbeds helper embedded type (for 256 specific, sqlite)
+type SearchEmbeds struct {
+	Embeddings Vector256 `gorm:"type:FLOAT[256];vec:distance_metric=cosine" json:"-"`
 }
 
 // VarLen used to work with non-256 dimensions
