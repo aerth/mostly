@@ -170,5 +170,5 @@ func get[T ~uintptr | ~int | ~uint](fd T) (*os.File, os.FileInfo, bool) {
 	}
 	stats[uintptr(fd)] = st
 	m[uintptr(fd)] = f
-	return f, st, true
+	return f, st, f != nil
 }
