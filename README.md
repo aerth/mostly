@@ -1,6 +1,9 @@
 # [mostly](https://github.com/aerth/mostly)
 
-Collection of small packages.
+Collection of small packages, no imported dependencies.
+
+Refer to the [Go Documentation](https://pkg.go.dev/github.com/aerth/mostly) that is generated from the source code.
+The documentation also available offline by running `go doc`.
 
 ## stackerr
 
