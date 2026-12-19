@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime/debug"
 
 	"github.com/aerth/mostly/stackerr"
@@ -378,7 +379,7 @@ func (c *Call[T]) UnmarshalJSON(b []byte) error {
 	if len(rawcall.Function.Arguments) != 0 {
 		err = json.Unmarshal(rawcall.Function.Arguments, &args)
 		if err != nil {
-			debug.PrintStack()
+			slog.Error(fmt.Sprint(string(debug.Stack())), "val", string(rawcall.Function.Arguments))
 			return stackerr.Errorf("unmarshal inner args %T: %w", args, err)
 		}
 	}
