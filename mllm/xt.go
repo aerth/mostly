@@ -62,6 +62,21 @@ func (c ChatMessagesWithID) ToChatMessages() ChatMessages {
 // ChatMessages like [Messages] but with additional metadata (multiple multi-participant conversations)
 type ChatMessages []ChatMessage
 
+// RIndexFunc returns the last index i satisfying f(s[i]), or -1 if none do.
+func (cm ChatMessages) RIndexFunc(f func(ChatMessage) bool) int {
+	for i, m := range slices.Backward(cm) {
+		if f(m) {
+			return i
+		}
+	}
+	return -1
+}
+
+// HasUsage returns true if m.Usage is not nil and TotalTokens is not nil.
+func (m ChatMessage) HasUsage() bool {
+	return m.Usage != nil && m.Usage.TotalTokens != nil
+}
+
 // WithoutAux returns a copy of cm without any Aux messages
 func (cm ChatMessages) WithoutAux() ChatMessages {
 	return slices.DeleteFunc(slices.Clone(cm), func(cm ChatMessage) bool {
