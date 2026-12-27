@@ -2,6 +2,7 @@ package mllm
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"time"
 	"uuid"
@@ -27,6 +28,7 @@ type ChatMessage struct {
 	// for non-message interweaved in convo, unused by mllm package
 	Aux any `json:"-" gorm:"-"`
 	Stats
+	Meta json.Marshaler `json:"meta,omitempty" gorm:"type:jsonb;serializer:json;default:null;"` // for your app, untouched by mllm
 }
 
 func (m *ChatMessage) HandleChat(cr ChatResponse) error {
