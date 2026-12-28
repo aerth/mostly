@@ -29,7 +29,7 @@ func TestEmbed(t *testing.T) {
 	}
 	_, err := testEmbedClient.Embed(t.Context(), mllm.NewEmbed(""))
 	if err != nil && strings.Contains(err.Error(), "--embedding") {
-		t.Skip("skip embed test, missing model or server flag")
+		t.Skip("skip embed test, try --embedding server flag, or change LLM_EMBED_HOST", err.Error())
 		return
 	}
 	t.Run("normal", testEmbed1)
