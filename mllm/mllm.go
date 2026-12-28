@@ -572,7 +572,7 @@ func (m Message) Add(m2 Message) Message {
 		m.Images = append(m.Images, m2.Images...)
 	}
 	if len(m2.PendingToolCalls) != 0 {
-		m.PendingToolCalls = append(m.PendingToolCalls, m2.PendingToolCalls...)
+		m.PendingToolCalls = append(m.PendingToolCalls, m2.PendingToolCalls...) // NOTE: these are stringCalls ([]Call[string])
 	}
 	return m
 }
